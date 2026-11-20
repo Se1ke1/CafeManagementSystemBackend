@@ -1,0 +1,11 @@
+package com.example.cafemanagementsystem.domains.users.repository;
+
+import com.example.cafemanagementsystem.domains.users.entity.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+
+public interface UserRepository extends JpaRepository<User,String> {
+
+    User getUserById(String id);
+}

@@ -1,6 +1,8 @@
 package com.example.cafemanagementsystem.domains.users.controller;
 
-import org.apache.catalina.User;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads;
+import com.example.cafemanagementsystem.domains.users.service.UserService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,13 +13,16 @@ import org.springframework.web.bind.annotation.RestController;
  * */
 @RestController
 @RequestMapping("/app/users")
+@RequiredArgsConstructor
 public class UserController {
+
+    private final UserService userService;
 
     /**
      * 직원 로그인 요청
      * */
     @PostMapping("/login")
-    public void login(@RequestBody User user){
-
+    public void login(@RequestBody UserPayloads.UserLogin payload) {
+        userService.login(payload);
     }
 }
