@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:mysql://RDS주소:3306/DB이름
+    username: 사용자이름
+    password: 비밀번호
+
+jwt:
+  secret: 여기에_32글자_이상_아무_문자열
+  expire-minutes: 480
