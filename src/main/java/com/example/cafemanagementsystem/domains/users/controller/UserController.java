@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 직원 관련 요청 처리
+ * 일반 사용자 관련 요청 처리
  * */
 @RestController
 @RequestMapping("/app/users")
@@ -19,10 +19,12 @@ public class UserController {
     private final UserService userService;
 
     /**
-     * 직원 로그인 요청
+     * 일반 사용자 로그인 요청
      * */
     @PostMapping("/login")
-    public void login(@RequestBody UserPayloads.UserLogin payload) {
-        userService.login(payload);
+    public void login(
+            @RequestBody UserPayloads.UserLogin payload
+    ) {
+        userService.loginNormalUser(payload);
     }
 }

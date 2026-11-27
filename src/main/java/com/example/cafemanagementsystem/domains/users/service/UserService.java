@@ -12,9 +12,9 @@ public class UserService {
 
     private final UserRepository userRepository;
 
-    public void login(UserPayloads.UserLogin payload) {
+    public void loginNormalUser(UserPayloads.UserLogin payload) {
         String userId = payload.id();
         String password = payload.password();
-        User user = userRepository.getUserById(userId);
+        User user = userRepository.findByUsername(userId);
     }
 }
