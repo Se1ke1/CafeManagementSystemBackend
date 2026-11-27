@@ -1,0 +1,28 @@
+spring.application.name=CafeManagementSystem
+server:
+  port: 8080
+
+spring:
+  datasource:
+    # 로컬 MySQL 기본값. 나중에 RDS를 쓸 때는 환경변수로 덮어쓰면 됩니다.
+    url: jdbc:mysql://localhost:3306/cafe?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USERNAME:cafe}
+    password: ${DB_PASSWORD:cafe1234}
+  jpa:
+    hibernate:
+      # 개발 중에는 엔티티를 보고 테이블을 자동 생성/수정합니다. 운영(RDS)에서는 none 또는 validate로 바꾸세요.
+      ddl-auto: update
+    open-in-view: false
+
+jwt:
+  secret: ${JWT_SECRET:cafe-local-dev-secret-key-must-be-32-bytes-or-more}
+  expire-minutes: 480
+
+cafe:
+  cors-origins: http://localhost:3000
+  seed:
+    manager-id: manager
+    manager-password: ${SEED_MANAGER_PASSWORD:1234}
+    staff-id: staff
+    staff-password: ${SEED_STAFF_PASSWORD:1234}
+  backup-dir: ./backup
