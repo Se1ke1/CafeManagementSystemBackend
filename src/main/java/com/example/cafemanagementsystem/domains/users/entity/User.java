@@ -17,9 +17,9 @@ import org.hibernate.type.SqlTypes;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Entity
-@Table(name = "cafe_users",
-        uniqueConstraints = @UniqueConstraint(name = "uk_cafe_users_active_username", columnNames = "active_username"),
-        check = @CheckConstraint(name = "ck_cafe_users_role", constraint = "role in ('USER','EMPLOYEE','ADMIN')"))
+@Table(name = "user",
+        uniqueConstraints = @UniqueConstraint(name = "uk_user_active_username", columnNames = "active_username"),
+        check = @CheckConstraint(name = "ck_user_role", constraint = "role in ('USER','EMPLOYEE','ADMIN')"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
     public static final int USERNAME_LIMIT = 100;

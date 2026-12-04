@@ -35,10 +35,10 @@ public class MenuItem extends BaseEntity {
     private Long sellPrice = 0L;
 
     // MenuOption.MenuItemId가 일치하는 항목
-    @OneToMany(mappedBy = "menu_item_id", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "menuItem", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<MenuOption> options;
 
-    @JoinColumn(referencedColumnName = "category_id")
+    @JoinColumn(name = "category_id")
     @ManyToOne(fetch = FetchType.LAZY)
     private Category category;
 }

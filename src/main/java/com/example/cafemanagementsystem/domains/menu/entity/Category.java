@@ -28,7 +28,7 @@ public class Category extends BaseEntity {
 
     @Setter
     @Comment("상위 카테고리")
-    @JoinColumn(name = "upper_category", nullable = true)
+    @JoinColumn(name = "upper_category", nullable = true, referencedColumnName = "id")
     @ManyToOne(fetch = FetchType.LAZY)
     private Category upperCategory;
 }

@@ -17,7 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MenuOption extends BaseEntity {
 
-    @JoinColumn(referencedColumnName = "menu_item_id")
+    @JoinColumn(name = "menu_item_id")
     @ManyToOne(fetch = FetchType.LAZY)
     private MenuItem menuItem;
 
@@ -30,6 +30,6 @@ public class MenuOption extends BaseEntity {
     @Column(name = "option_image_url", nullable = true)
     private String optionImageUrl;
 
-    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "option", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<MenuOptionItem> optionItems;
 }

@@ -17,7 +17,7 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 public class MenuOptionItem extends BaseEntity {
 
-    @JoinColumn(referencedColumnName = "menu_option_id")
+    @JoinColumn(name = "menu_option_id")
     @ManyToOne(fetch = FetchType.LAZY)
     private MenuOption option;
 
