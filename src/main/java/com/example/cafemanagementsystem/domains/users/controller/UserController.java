@@ -1,30 +1,24 @@
 package com.example.cafemanagementsystem.domains.users.controller;
 
-import com.example.cafemanagementsystem.domains.users.payload.UserPayloads;
-import com.example.cafemanagementsystem.domains.users.service.UserService;
+import com.example.cafemanagementsystem.common.entity.BaseResponse;
+import com.example.cafemanagementsystem.common.entity.Role;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Registration;
+import com.example.cafemanagementsystem.domains.users.service.AccountService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
-/**
- * 일반 사용자 관련 요청 처리
- * */
 @RestController
 @RequestMapping("/app/users")
 @RequiredArgsConstructor
 public class UserController {
+    private final AccountService accounts;
 
-    private final UserService userService;
-
-    /**
-     * 일반 사용자 로그인 요청
-     * */
-    @PostMapping("/login")
-    public void login(
-            @RequestBody UserPayloads.UserLogin payload
-    ) {
-        userService.loginNormalUser(payload);
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BaseResponse<Account> register(@RequestBody Registration request) {
+        var user = accounts.create(request.id(), request.password(), request.name(), Role.USER);
+        return BaseResponse.success(Account.from(user));
     }
 }

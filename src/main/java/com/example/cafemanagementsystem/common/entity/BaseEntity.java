@@ -1,35 +1,40 @@
 package com.example.cafemanagementsystem.common.entity;
 
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-import lombok.Setter;
-import org.hibernate.annotations.Comment;
+import lombok.*;
+import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.CreationTimestamp;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.util.Date;
 
-@Entity
-@Table
 @Getter
+@MappedSuperclass
+@SuperBuilder
 @RequiredArgsConstructor
-public class BaseEntity {
-
+@AllArgsConstructor
+@EntityListeners(AuditingEntityListener.class)
+public abstract class BaseEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Comment("UUID PK")
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Comment("등록일")
-    @Column(name = "created_at", nullable = false)
+    @CreatedDate
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Date createdAt;
 
-    @Setter
-    @Comment("갱신일")
+    @LastModifiedDate
     @Column(name = "updated_at", nullable = false)
     private Date updatedAt;
 
-    @Setter
-    @Comment("논리 삭제 여부")
-    @Column(name = "state", nullable = false)
-    private Boolean state;
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean state = true;
+
+    protected void markInactive() {
+        state = false;
+    }
 }
