@@ -7,11 +7,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
-
-@Entity
-@Table(name = "order")
-@SuperBuilder
-@RequiredArgsConstructor
+//
+//@Entity
+//@Table(name = "order")
+//@SuperBuilder
+//@RequiredArgsConstructor
 public class Order extends BaseEntity {
 
     private List<OrderItem> orderItems;
