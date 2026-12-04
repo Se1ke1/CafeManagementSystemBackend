@@ -23,17 +23,70 @@
    npm run dev
    ```
 
-3. [고객 앱 상태](http://localhost:3000/api/health)와 [직원 앱 상태](http://localhost:3001/api/health)를 엽니다. 두 응답의 `status` 값이 `UP`이면 각 Next.js 서버를 거쳐 Spring Boot와 데이터베이스까지 연결된 것입니다. 백엔드만 점검할 때는 [서버 상태](http://localhost:18080/actuator/health)를 엽니다.
+3. [고객 앱 상태](http://localhost:3000/api/health)와 [직원 앱 상태](http://localhost:3001/api/health)를 엽니다. 두 응답의 `data.status` 값이 `UP`이면 각 Next.js 서버를 거쳐 Spring Boot와 데이터베이스까지 연결된 것입니다. 백엔드만 점검할 때는 [서버 상태](http://localhost:18080/actuator/health)를 엽니다.
 
 기본 `local` 프로필은 MySQL 호환 모드의 H2를 메모리에 생성합니다. 서버를 종료하면 데이터가 사라집니다. 프론트는 같은 출처의 `/api/*`로 요청하고 Next.js가 이를 Spring의 `/app/*`로 전달합니다. `/api/health`는 `/actuator/health`로 연결됩니다.
 
 서버 포트를 바꾸려면 실행 전 `SERVER_PORT` 환경 변수를 설정합니다. 두 앱의 각 `.env.local`에 `BACKEND_URL`을 새 주소로 지정하고 Next.js를 다시 시작합니다.
 
+## Next.js API 클라이언트 응답 규약
+
+서버의 JSON 응답은 [BaseResponse](src/main/java/com/example/cafemanagementsystem/common/entity/BaseResponse.java)를 사용합니다. 두 앱의 API 클라이언트에서 한 번 JSON을 파싱한 뒤 `success`로 분기하고, 화면에는 `data`를 전달합니다.
+
+```ts
+type BaseResponse<T> =
+  | { success: true; data: T; error: null }
+  | { success: false; data: null; error: { code: string; message: string } };
+```
+
+| 요청 결과 | HTTP | 응답 예시 |
+| --- | --- | --- |
+| 게스트의 현재 계정 조회 | 200 | `{"success":true,"data":{"role":"GUEST"},"error":null}` |
+| 로그아웃·삭제 완료 | 200 | `{"success":true,"data":null,"error":null}` |
+| 로그인 실패 | 401 | `{"success":false,"data":null,"error":{"code":"UNAUTHORIZED","message":"Invalid credentials"}}` |
+
+계정 생성은 201을 반환합니다. 실패 시에는 HTTP 상태와 `error.code`로 처리 방식을 정할 수 있습니다. 예를 들어 403 중 `CSRF_INVALID`이면 클라이언트가 CSRF 토큰을 다시 받을 수 있고, `FORBIDDEN`이면 해당 작업에 필요한 권한이 없습니다. 데이터가 없는 성공은 `BaseResponse<null>`로 받습니다.
+
+새 컨트롤러에서는 `BaseResponse.success(value)`로 결과를 반환합니다. 도메인 오류는 [BaseExceptionStatus](src/main/java/com/example/cafemanagementsystem/common/entity/BaseExceptionStatus.java)에 HTTP 상태와 공개 메시지를 정의한 뒤 서비스에서 `throw new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND);`처럼 사용합니다. 공통 예외 처리기가 이를 HTTP 400과 아래 JSON으로 변환합니다.
+
+```json
+{"success":false,"data":null,"error":{"code":"CATEGORY_NOT_FOUND","message":"해당 카테고리가 존재하지 않습니다."}}
+```
+
+새 유형은 열거형 이름을 `error.code`로 사용합니다. 기존 클라이언트와 호환해야 하는 유형은 공개 코드를 별도로 지정할 수 있습니다. 예를 들어 `INVALID_CREDENTIALS`의 공개 코드는 `UNAUTHORIZED`입니다. 원인 예외는 `new BaseException(status, cause)`로 보존할 수 있으며, 클라이언트에는 사전 정의한 코드와 메시지만 전달됩니다.
+
+## 계정과 구매 권한
+
+| 요청 주체 | 구매·운영 권한 |
+| --- | --- |
+| 게스트 (`GUEST`) | 메뉴 조회, 인증된 현장 키오스크에서 주문. 장바구니는 단말에 보관합니다. |
+| 일반 고객 (`USER`) | 메뉴 조회, 현장·모바일·웹 주문, 회원 장바구니 사용 |
+| 카페 직원 (`EMPLOYEE`) | 주문 목록·상세 조회, 상태 변경, 취소 |
+| 카페 관리자 (`ADMIN`) | 직원의 주문 처리 기능 전체, 메뉴 관리, 직원·관리자 계정 등록·수정·삭제 |
+
+로그인에 성공하면 DB에서 확인한 역할을 Spring Security 권한(`ROLE_USER`, `ROLE_EMPLOYEE`, `ROLE_ADMIN`)으로 부여합니다. 게스트 요청에는 `ROLE_GUEST`를 부여합니다. 관리자 계정 관리 컨트롤러는 클래스에 `@PreAuthorize("hasRole('ADMIN')")`을 선언해 모든 메서드를 보호합니다. 직원과 관리자가 함께 사용하는 주문 처리 메서드에는 `@PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")`을 사용합니다. 새 API 경로를 추가할 때는 `AccountSecurityConfiguration`의 URL 접근 규칙에도 등록합니다.
+
+계정 API는 다음과 같습니다. 요청 본문의 `id`는 로그인 아이디이며, 응답의 `data.id`는 계정 관리 URL에 사용하는 UUID입니다.
+
+| 메서드와 경로 | 요청 |
+| --- | --- |
+| `GET /app/me` | 현재 계정을 조회합니다. 비로그인 요청의 `data.role`은 `GUEST`입니다. |
+| `POST /app/users/register` | `id`, `password`, `name`으로 일반 고객 계정을 만듭니다. |
+| `POST /app/users/login`, `/app/manager/login`, `/app/admin/login` | 각각 고객·직원·관리자가 `id`, `password`로 로그인합니다. |
+| `POST /app/logout` | 로그인 세션을 종료합니다. |
+| `POST /app/admin/accounts` | 관리자가 `id`, `password`, `name`, `role`을 보냅니다. 역할 값은 `EMPLOYEE` 또는 `ADMIN`입니다. |
+| `PATCH /app/admin/accounts/{id}` | 관리자가 변경할 `name`, `password`를 보냅니다. |
+| `DELETE /app/admin/accounts/{id}` | 관리자가 계정을 비활성화합니다. 기존 세션으로도 다음 요청부터 권한을 사용할 수 없습니다. |
+
+클라이언트는 먼저 `GET /app/csrf`를 호출하고, 응답의 `data.headerName`과 `data.token`을 가입·로그인 등 변경 요청의 헤더로 보냅니다. 세션 쿠키를 함께 전송하고 로그인·로그아웃 후에는 토큰을 다시 받습니다.
+
+주문·메뉴 기능을 연결할 때 고객 주문은 `/app/users/orders`, 회원 장바구니는 `/app/users/cart`, 직원 주문 처리는 `/app/manager/orders`, 메뉴 조회·관리는 `/app/menus` 아래의 권한 규칙을 사용합니다. 현장 단말 전용 서버는 `POST /app/kiosk/orders`를 전달할 때 `X-Kiosk-Key`를 추가합니다. 백엔드와 단말 전용 서버에 동일한 비밀값을 `CAFE_KIOSK_KEY`로 설정하세요. 이 값은 현장 단말을 식별하므로 공개 웹 프록시나 브라우저 번들에 배포하면 안 됩니다. 키 설정이 비어 있으면 현장 주문 요청을 거부합니다. 이 브랜치에서 제공하는 주문·메뉴 경로의 기능은 접근 제어까지입니다.
+
 ## 팀 RDS에 연결
 
 1. AWS에서 RDS for MySQL 인스턴스를 준비하고 초기 데이터베이스 이름을 `cafemanagement`로 지정합니다. 서울 리전에 새로 구성한다면 개발용 예시는 MySQL 8.4 LTS, Single-AZ, 자동 백업 보존 7일입니다. 백업 보존 기간이 양수이면 RDS가 매일 백업합니다. [RDS 인스턴스 설정](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateDBInstance.Settings.html) · [RDS 자동 백업](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html)
 2. 서버에서 RDS 엔드포인트로 TCP 3306 연결이 가능해야 합니다. 사설 RDS라면 개발 PC에서 VPC로 가는 VPN 등 네트워크 경로를 사용합니다. 같은 VPC에 서버를 두면 보안 그룹 인바운드 소스로 서버 보안 그룹을 지정할 수 있습니다. 개발 PC에서 퍼블릭 RDS로 직접 연결할 경우에는 접속할 공인 IP만 `/32`로 허용합니다. [RDS 보안 그룹](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/security-groups.html)
-3. DB 관리자가 TLS로 접속해 `cafemanagement` 스키마를 선택하고 [db/init.sql](db/init.sql)을 한 번 실행합니다. 이 SQL은 기존 JPA의 `User`와 `Manager`가 공유하는 테이블을 만듭니다. 애플리케이션 계정에는 이 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` 권한을 부여합니다. 서버는 시작 시 엔티티와 테이블의 매핑을 검증합니다.
+3. DB 관리자가 TLS로 접속해 `cafemanagement` 스키마를 선택하고 [db/init.sql](db/init.sql)을 실행합니다. 새 설치와 기존 설치 모두 같은 SQL로 계정 테이블 `cafe_users`를 생성합니다. 이전 `user` 테이블의 ID와 유형만으로는 계정 소유자를 인증할 수 없어, 기존 레코드는 원래 테이블에 보관합니다. 애플리케이션 계정에는 이 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` 권한을 부여합니다. 서버는 시작 시 엔티티와 테이블의 매핑을 검증합니다.
 4. 서버 저장소 루트의 PowerShell에서 RDS CA를 가져오고 개인 설정 파일을 준비합니다. DB가 다른 리전에 있으면 스크립트에 `-Region 리전코드`를 추가합니다. [AWS 리전별 인증서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
 
    ```powershell
@@ -47,6 +100,20 @@
    ```powershell
    .\gradlew.bat bootRun --args="--spring.profiles.active=rds"
    ```
+
+### 최초 관리자 계정
+
+DB 관리자가 최초 관리자 한 명을 등록한 뒤, 해당 관리자로 로그인해 나머지 계정을 등록합니다. 비밀번호의 BCrypt 해시는 로컬에서 생성할 수 있습니다. 예를 들어 Apache `htpasswd -nBC 10 cafe-admin`을 실행해 비밀번호를 입력하고, 출력에서 아이디 다음의 해시만 복사합니다.
+
+아래 SQL의 로그인 아이디·표시 이름·해시를 실제 값으로 바꾸고 초기화한 DB에서 한 번 실행합니다. 로컬 H2에서도 시험하려면 같은 INSERT를 외부 파일에 저장한 뒤 `spring.jpa.defer-datasource-initialization=true`와 `spring.sql.init.data-locations=file:파일경로`를 실행 인자로 전달합니다.
+
+```sql
+INSERT INTO cafe_users
+    (id, username, active_username, password, name, role, state, created_at, updated_at)
+VALUES
+    (UUID(), 'cafe-admin', 'cafe-admin', '<BCrypt 해시>', '점주', 'ADMIN', 1,
+     CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6));
+```
 
 ## 빌드 확인
 
