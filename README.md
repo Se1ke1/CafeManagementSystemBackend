@@ -8,6 +8,8 @@
 | 직원용 Next.js · `staffapp` | http://localhost:3001 | 직원 관리 화면 |
 | Spring Boot · Java 17 | http://localhost:18080 | 두 앱의 API와 JPA 저장소 |
 
+고객·키오스크·직원 화면을 구현할 때는 [BE·FE 인터페이스 DTO 설계서](docs/api-dto-contract.md)와 [OpenAPI 명세](docs/api-contract.openapi.yaml)를 함께 사용합니다. 각 API의 현재 구현 여부도 명세에 표시했습니다.
+
 ## 로컬에서 세 서비스 실행
 
 1. JDK 17을 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정합니다. 서버 저장소 루트에서 실행합니다. macOS와 Linux에서는 `./gradlew bootRun`을 사용합니다.
