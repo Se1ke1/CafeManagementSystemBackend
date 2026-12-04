@@ -1,17 +1,21 @@
+DROP TABLE IF EXISTS `order_option_item`;
+DROP TABLE IF EXISTS `order_item`;
+DROP TABLE IF EXISTS `order`;
 DROP TABLE IF EXISTS `menu_option_item`;
 DROP TABLE IF EXISTS `menu_option`;
 DROP TABLE IF EXISTS `menu_item`;
 DROP TABLE IF EXISTS `category`;
 DROP TABLE IF EXISTS `user`;
+DROP TABLE IF EXISTS `users`;
 CREATE TABLE IF NOT EXISTS `category` (
-    id BINARY(16) NOT NULL COMMENT 'UUID PK',
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
-    state BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
-    category_name VARCHAR(100) NOT NULL COMMENT '카테고리명',
-    upper_category BINARY(16) NULL COMMENT '상위 카테고리',
+    `id` BINARY(16) NOT NULL COMMENT 'UUID PK',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
+    `state` BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
+    `category_name` VARCHAR(100) NOT NULL COMMENT '카테고리명',
+    `upper_category` BINARY(16) NULL COMMENT '상위 카테고리',
     PRIMARY KEY (`id`),
-    CONSTRAINT fk_category_upper_category FOREIGN KEY (`upper_category`) REFERENCES category(`id`)
+    CONSTRAINT `fk_category_upper_category` FOREIGN KEY (`upper_category`) REFERENCES `category`(`id`)
 ) COMMENT '카테고리';
 
 
@@ -72,3 +76,47 @@ CREATE TABLE IF NOT EXISTS `user` (
     
     PRIMARY KEY (`id`)
 ) COMMENT '사용자';
+
+CREATE TABLE IF NOT EXISTS `order` (
+    id BINARY(16) NOT NULL COMMENT 'UUID PK',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
+    state BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
+
+    base_price BIGINT NOT NULL COMMENT '결제 총 정가',
+    sell_price BIGINT NOT NULL COMMENT '결제 총 판매가',
+
+    PRIMARY KEY (`id`)
+) COMMENT '주문';
+CREATE TABLE IF NOT EXISTS `order_item` (
+    id BINARY(16) NOT NULL COMMENT 'UUID PK',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
+    state BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
+
+    order_id BINARY(16) NOT NULL COMMENT '주문 ID',
+    menu_item_id BINARY(16) NOT NULL COMMENT '선택된 메뉴 ID',
+    base_price BIGINT NOT NULL COMMENT '상품 기본 정가',
+    sell_price BIGINT NOT NULL COMMENT '상품 기본 판매가',
+    quantity INT NOT NULL COMMENT '주문 수량',
+
+    PRIMARY KEY (`id`),
+    CONSTRAINT fk_order_item_order FOREIGN KEY (`order_id`) REFERENCES `order`(`id`),
+    CONSTRAINT fk_order_item_menu_item FOREIGN KEY (`menu_item_id`) REFERENCES `menu_item`(`id`)
+) COMMENT '주문 항목';
+
+CREATE TABLE IF NOT EXISTS `order_option_item` (
+    id BINARY(16) NOT NULL COMMENT 'UUID PK',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
+    state BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
+
+    order_item_id BINARY(16) NOT NULL COMMENT '주문 항목 ID',
+    menu_option_item_id BINARY(16) NOT NULL COMMENT '선택된 선택지 ID',
+    base_price BIGINT NOT NULL COMMENT '선택지 정가 보정치',
+    sell_price BIGINT NOT NULL COMMENT '선택지 판매가 보정치',
+
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_order_option_item_order_item` FOREIGN KEY (`order_item_id`) REFERENCES `order_item`(`id`),
+    CONSTRAINT `fk_order_option_item_menu_option_item` FOREIGN KEY (`menu_option_item_id`) REFERENCES menu_option_item(`id`)
+) COMMENT '주문 항목 옵션';
