@@ -12,7 +12,7 @@
 
 ## 로컬에서 세 서비스 실행
 
-1. JDK 17을 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정합니다. 서버 저장소 루트에서 실행합니다. macOS와 Linux에서는 `./gradlew bootRun`을 사용합니다.
+1. JDK 17을 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정합니다. 기본 프로필은 `rds`입니다. 처음 실행한다면 아래 [팀 RDS 연결](#팀-rds에-연결) 절에서 서버 저장소 루트의 `.env`와 인증서를 준비한 뒤 같은 디렉터리에서 실행합니다. macOS와 Linux에서는 `./gradlew bootRun`을 사용합니다.
 
    ```powershell
    .\gradlew.bat bootRun
@@ -25,9 +25,11 @@
    npm run dev
    ```
 
-3. [고객 앱 상태](http://localhost:3000/api/health)와 [직원 앱 상태](http://localhost:3001/api/health)를 엽니다. 두 응답의 `data.status` 값이 `UP`이면 각 Next.js 서버를 거쳐 Spring Boot와 데이터베이스까지 연결된 것입니다. 백엔드만 점검할 때는 [서버 상태](http://localhost:18080/actuator/health)를 엽니다.
+3. [고객 앱 상태](http://localhost:3000/api/health)와 [직원 앱 상태](http://localhost:3001/api/health)를 엽니다. `data.status`가 `UP`이면 해당 Next.js 서버가 Spring Boot의 상태 응답을 받았습니다. 두 프로필 모두 `UP`을 반환할 수 있습니다. 사용 중인 프로필은 서버 시작 로그에서 확인하고, 팀 RDS 계정 조회까지 점검하려면 직원 앱에서 해당 계정으로 로그인합니다.
 
-기본 `local` 프로필은 MySQL 호환 모드의 H2를 메모리에 생성합니다. 서버를 종료하면 데이터가 사라집니다. 프론트는 같은 출처의 `/api/*`로 요청하고 Next.js가 이를 Spring의 `/app/*`로 전달합니다. `/api/health`는 `/actuator/health`로 연결됩니다.
+IntelliJ IDEA에서는 서버 저장소 루트를 작업 디렉터리로 두고 `CafeManagementSystemApplication`을 실행합니다. 실행 구성의 **Active profiles**를 비워 두면 기본값 `rds`가 적용됩니다. RDS 자격 증명 없이 테스트하려면 이 필드에 `local`을 지정하거나 PowerShell에서 `.\gradlew.bat bootRun --args="--spring.profiles.active=local"`을 실행합니다. `local`은 H2를 메모리에 생성하므로 팀 RDS 계정이 없으며 서버를 종료하면 데이터가 사라집니다.
+
+프론트는 같은 출처의 `/api/*`로 요청하고 Next.js가 이를 Spring의 `/app/*`로 전달합니다. `/api/health`는 [서버 상태](http://localhost:18080/actuator/health)로 연결됩니다.
 
 서버 포트를 바꾸려면 실행 전 `SERVER_PORT` 환경 변수를 설정합니다. 두 앱의 각 `.env.local`에 `BACKEND_URL`을 새 주소로 지정하고 Next.js를 다시 시작합니다.
 
@@ -82,13 +84,15 @@ type BaseResponse<T> =
 
 클라이언트는 먼저 `GET /app/csrf`를 호출하고, 응답의 `data.headerName`과 `data.token`을 가입·로그인 등 변경 요청의 헤더로 보냅니다. 세션 쿠키를 함께 전송하고 로그인·로그아웃 후에는 토큰을 다시 받습니다.
 
-주문·메뉴 기능을 연결할 때 고객 주문은 `/app/users/orders`, 회원 장바구니는 `/app/users/cart`, 직원 주문 처리는 `/app/manager/orders`, 메뉴 조회·관리는 `/app/menus` 아래의 권한 규칙을 사용합니다. 현장 단말 전용 서버는 `POST /app/kiosk/orders`를 전달할 때 `X-Kiosk-Key`를 추가합니다. 백엔드와 단말 전용 서버에 동일한 비밀값을 `CAFE_KIOSK_KEY`로 설정하세요. 이 값은 현장 단말을 식별하므로 공개 웹 프록시나 브라우저 번들에 배포하면 안 됩니다. 키 설정이 비어 있으면 현장 주문 요청을 거부합니다. 이 브랜치에서 제공하는 주문·메뉴 경로의 기능은 접근 제어까지입니다.
+주문·메뉴 기능을 연결할 때 고객 주문은 `/app/users/orders`, 회원 장바구니는 `/app/users/cart`, 직원 주문 처리는 `/app/manager/orders`, 메뉴 조회·관리는 `/app/menus` 아래의 권한 규칙을 사용합니다. 현장 단말 전용 서버는 `POST /app/kiosk/orders`를 전달할 때 `X-Kiosk-Key`를 추가합니다. 백엔드와 단말 전용 서버에 동일한 비밀값을 `CAFE_KIOSK_KEY`로 설정하세요. 이 값은 현장 단말을 식별하므로 공개 웹 프록시나 브라우저 번들에 배포하면 안 됩니다. 키 설정이 비어 있으면 현장 주문 요청을 거부합니다. 직원 주방 보드는 주문 목록을 조회하고 제조 시작·제조 완료·수령 완료·접수 취소를 저장합니다. 기존 DB에는 [주방 상태 마이그레이션](db/migrations/002_add_kitchen_status.sql)을 한 번 적용합니다. 적용 시 기존 주문은 접수 상태와 버전 1로 초기화됩니다.
 
 ## 팀 RDS에 연결
 
+이미 운영 중인 팀 RDS를 사용하면 4단계부터 진행합니다.
+
 1. AWS에서 RDS for MySQL 인스턴스를 준비하고 초기 데이터베이스 이름을 `cafemanagement`로 지정합니다. 서울 리전에 새로 구성한다면 개발용 예시는 MySQL 8.4 LTS, Single-AZ, 자동 백업 보존 7일입니다. 백업 보존 기간이 양수이면 RDS가 매일 백업합니다. [RDS 인스턴스 설정](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateDBInstance.Settings.html) · [RDS 자동 백업](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html)
 2. 서버에서 RDS 엔드포인트로 TCP 3306 연결이 가능해야 합니다. 사설 RDS라면 개발 PC에서 VPC로 가는 VPN 등 네트워크 경로를 사용합니다. 같은 VPC에 서버를 두면 보안 그룹 인바운드 소스로 서버 보안 그룹을 지정할 수 있습니다. 개발 PC에서 퍼블릭 RDS로 직접 연결할 경우에는 접속할 공인 IP만 `/32`로 허용합니다. [RDS 보안 그룹](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/security-groups.html)
-3. DB 관리자가 TLS로 접속해 `cafemanagement` 스키마를 선택하고 [db/init.sql](db/init.sql)을 실행합니다. 새 설치와 기존 설치 모두 같은 SQL로 계정 테이블 `cafe_users`를 생성합니다. 이전 `user` 테이블의 ID와 유형만으로는 계정 소유자를 인증할 수 없어, 기존 레코드는 원래 테이블에 보관합니다. 애플리케이션 계정에는 이 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` 권한을 부여합니다. 서버는 시작 시 엔티티와 테이블의 매핑을 검증합니다.
+3. 새 인스턴스에서는 DB 관리자가 애플리케이션 스키마를 준비하고 서버 계정에 해당 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` 권한을 부여합니다. RDS 프로필은 시작 시 기존 테이블과 엔티티의 매핑을 검증합니다.
 4. 서버 저장소 루트의 PowerShell에서 RDS CA를 가져오고 개인 설정 파일을 준비합니다. DB가 다른 리전에 있으면 스크립트에 `-Region 리전코드`를 추가합니다. [AWS 리전별 인증서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
 
    ```powershell
@@ -97,11 +101,21 @@ type BaseResponse<T> =
    ```
 
 5. `.env`에 `DB_HOST`(RDS 콘솔의 엔드포인트 호스트명), `DB_USERNAME`, `DB_PASSWORD`를 채웁니다. `DB_PORT`와 `DB_NAME`은 팀 설정에 맞춥니다. `DB_TRUSTSTORE_URL`과 `DB_TRUSTSTORE_PASSWORD`의 예시 값은 스크립트가 생성한 공개 CA 저장소에 대응합니다. JDBC는 `VERIFY_IDENTITY`로 인증서와 호스트명을 모두 확인합니다. 비밀번호는 따옴표 없이 입력하며, Java properties 문법에서 역슬래시 하나는 `\\`로 적습니다. 같은 이름의 프로세스 환경 변수도 사용할 수 있습니다.
-6. 기본 프로필로 실행 중인 서버를 종료하고 다음 명령을 실행합니다. 위의 두 앱 상태가 모두 `UP`이면 두 앱이 RDS를 사용하는 서버에 연결된 것입니다.
+6. 서버가 이미 실행 중이면 종료한 뒤 저장소 루트에서 기본 `rds` 프로필로 시작합니다.
 
    ```powershell
-   .\gradlew.bat bootRun --args="--spring.profiles.active=rds"
+   .\gradlew.bat bootRun
    ```
+
+### 주문 시각
+
+팀 DB의 `DATETIME` 컬럼은 한국 시각(`Asia/Seoul`)으로 읽고 씁니다. RDS 프로필은 JDBC 연결을 열 때마다 MySQL 세션 시간대를 설정하고, Hibernate도 같은 시간대로 주문 시각을 변환합니다. 주문 API의 `createdAt`은 UTC 오프셋 `Z`를 포함하므로 직원 화면에서는 단말 시간대와 관계없이 경과 시간을 계산할 수 있습니다.
+
+SQL 도구에서 직접 주문을 넣을 때도 같은 시간대가 필요합니다. RDS의 DB 파라미터 그룹에서 `time_zone`을 `Asia/Seoul`로 설정하면 새 연결에 적용됩니다. 직접 접속한 세션에서는 다음 쿼리로 현재 설정을 확인하고, UTC라면 주문을 쓰기 전에 `SET SESSION time_zone = 'Asia/Seoul';`을 실행합니다. [AWS RDS 시간대 설정](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/MySQL.Concepts.LocalTimeZone.html)
+
+```sql
+SELECT @@global.time_zone, @@session.time_zone, NOW(), UTC_TIMESTAMP();
+```
 
 ### 최초 관리자 계정
 
