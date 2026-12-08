@@ -18,8 +18,8 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
 
-    public List<Category> getAllCategories() {
-        return categoryRepository.findAll();
+    public List<MenuPayload.CategoryList> getAllCategories() {
+        return categoryRepository.findVisibleCategories();
     }
 
     public Category getCategoryById(String id) {

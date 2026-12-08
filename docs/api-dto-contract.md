@@ -12,8 +12,8 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 역할별 로그인·회원가입·세션·CSRF·직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
-| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 메뉴 목록·상세, 관리자 메뉴 등록 |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 목록·인기·상세, 역할별 로그인·회원가입·세션·CSRF·직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
+| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
 | `proposed` | 새로 구현할 HTTP 계약이다. | 회원 장바구니, 견적·주문·영수증, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
@@ -42,7 +42,7 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 - 첫 변경 요청 전에 `GET /csrf`로 `{headerName, parameterName, token}`을 받는다. 같은 세션 쿠키로 변경 요청을 보내며, `headerName`을 헤더 이름으로, `token`을 값으로 사용한다. 기본 이름은 `X-CSRF-TOKEN`이다. 로그인·로그아웃으로 세션이 바뀌면 토큰도 다시 받는다.
 - 공개 메뉴는 모든 역할이 본다. 웹·모바일 주문과 장바구니는 로그인한 `USER`만, 주방 업무는 `EMPLOYEE`와 `ADMIN`, 계정·상품·운영 관리는 `ADMIN`만 수행한다. 고객 화면의 비회원 주문 선택은 현장 키오스크에서 제공한다.
 - 현장 `/kiosk/orders` 및 하위 경로는 신뢰된 키오스크 게이트웨이가 Spring 요청에 `X-Kiosk-Key`를 넣고 현재 고객 세션을 전달한다. 브라우저 DTO에는 기기 키를 넣지 않는다. 웹의 일반 rewrite에는 키를 설정하지 않는다. 비회원은 현재 이용 세션이 만든 주문만 조회·취소·구독한다. 다음 손님에게 넘기기 전 세션을 종료하고 주문 상태를 비운다. 게스트 계정 레코드는 생성하지 않는다.
-- 기존 보안 설정이 허용하는 현장 경로는 주문 생성 POST뿐이다. 본 명세의 키오스크 상세·영수증·SSE, 공개 견적, 단수형 메뉴 조회 등은 경로를 구현할 때 접근 규칙도 함께 적용한다. [현재 Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
+- 공개 카테고리와 메뉴 목록·인기·상세는 세션 없이 조회할 수 있다. 현장 주문 경로는 주문 생성 POST만 허용한다. 키오스크 상세·영수증·SSE, 공개 견적은 구현할 때 접근 규칙도 함께 적용한다. [현재 Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
 
 ## 2. 가입·인증·계정 관리
 
@@ -200,9 +200,8 @@ data: {"scope":"MENU","id":"00000000-0000-4000-8000-000000000010","occurredAt":"
 
 | 기존 호출·표현 | 적용할 계약 |
 | --- | --- |
-| FE의 복수형 `/api/menus/…`, Spring 메뉴 컨트롤러와 공개 허용 경로의 단·복수 차이 | 공개 주소를 `/api/menu`, `/api/menu/{menuId}`로 맞추고 Spring의 `/app/menu/**` 읽기 권한을 함께 맞춘다. |
-| 카테고리 엔티티의 상위 카테고리 참조, FE의 숫자 ID 또는 `name` | `Category {id,categoryName,parentId}`로 직렬화하고 FE가 문자열 ID로 연결한다. |
-| 현재 메뉴 응답과 FE 화면별 상품·옵션 모델 | 전송 DTO를 `MenuSummary`와 `MenuDetail`로 나눈다. 목록에서 상세로 이동하면 `optionGroups[].items[]`와 각 단계의 이미지를 받는다. |
+| 메뉴 목록·인기·상세 | Spring과 `userapp`은 단수형 `/menu`를 사용한다. 세션 없이 목록과 인기 메뉴를 읽고, 상세에서 `optionGroups[].items[]`와 각 단계의 이미지 URL을 받는다. 별도 키오스크는 기존 복수형 호출을 사용한다. |
+| 카테고리 엔티티의 상위 카테고리 참조, FE의 숫자 ID 또는 `name` | Spring은 활성 카테고리를 `Category {id,categoryName,parentId}`로 반환하고 `userapp`은 문자열 UUID를 목록 필터에 사용한다. |
 | Spring 관리자 메뉴·카테고리 쓰기 경로와 Next 프록시의 접두어 차이 | 관리자 카탈로그를 `/api/admin/… → /app/admin/…` 아래에 둔다. Spring의 관리자 계정 관리와 같은 접두어다. |
 | 고객 FE의 공통 주문 주소, 결제 후 이동 경로 `/order/{orderNo}`와 실제 페이지 `/oder/[orderNo]`의 차이 | 로그인 고객은 `/api/users/orders`, 현장 고객은 `/api/kiosk/orders`를 쓴다. 고객 상태 화면과 결제 후 이동을 `/order/{orderId}`로 통일하도록 제안한다. 생성 응답의 `id`로 조회하고 `orderNo`를 화면에 표시한다. |
 | FE 주문의 단일 `totalAmount`·`optionSummary`, Spring의 빈 `OrderRequest`·`OrderOptionItem` | 수량·선택지 ID로 견적을 받고 생성 시 `quoteId`를 보낸다. 조회에서는 `items[].selectedOptions[]` 및 정가·판매가를 읽는다. 주문 엔티티에 두 가격 필드는 이미 있다. 상품·선택지 이름도 주문 시점에 보존해야 이전 영수증을 재현할 수 있다. |

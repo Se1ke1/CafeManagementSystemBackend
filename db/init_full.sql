@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS `menu_item` (
     image_url VARCHAR(255) NULL COMMENT '이미지 URL',
     base_price BIGINT NOT NULL DEFAULT 0 COMMENT '정가',
     sell_price BIGINT NOT NULL DEFAULT 0 COMMENT '판매가',
+    status VARCHAR(16) NOT NULL DEFAULT 'ON_SALE',
+    is_popular BOOLEAN NOT NULL DEFAULT FALSE,
+    display_order BIGINT NOT NULL DEFAULT 0,
     category_id BINARY(16) NOT NULL COMMENT '카테고리',
     PRIMARY KEY(`id`),
     CONSTRAINT fk_menu_item_category FOREIGN KEY (`category_id`) REFERENCES category(`id`)
@@ -44,6 +47,8 @@ CREATE TABLE IF NOT EXISTS `menu_option` (
 	option_name VARCHAR(255) NOT NULL COMMENT '옵션명',
 	option_description VARCHAR(255) NULL COMMENT '옵션 설명',
     option_image_url VARCHAR(255) NULL COMMENT '옵션 이미지 URL',
+    is_required BOOLEAN NOT NULL DEFAULT FALSE,
+    is_multiple BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY(`id`),
     CONSTRAINT fk_menu_option_menu_item FOREIGN KEY (`menu_item_id`) REFERENCES menu_item(`id`)
 ) COMMENT '메뉴 옵션 그룹';
@@ -60,7 +65,7 @@ CREATE TABLE IF NOT EXISTS `menu_option_item` (
     base_price BIGINT NOT NULL DEFAULT 0 COMMENT '정가(변동치)',
     sell_price BIGINT NOT NULL DEFAULT 0 COMMENT '판매가(변동치)',
     PRIMARY KEY(`id`),
-    CONSTRAINT fk_menu_option_menu_option_item FOREIGN KEY (`menu_option_id`) REFERENCES menu_option_item(`id`)
+    CONSTRAINT fk_menu_option_item_group FOREIGN KEY (`menu_option_id`) REFERENCES menu_option(`id`)
 ) COMMENT '메뉴 옵션 선택지';
 
 CREATE TABLE IF NOT EXISTS `user` (

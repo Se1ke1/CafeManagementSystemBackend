@@ -84,7 +84,19 @@ type BaseResponse<T> =
 
 클라이언트는 먼저 `GET /app/csrf`를 호출하고, 응답의 `data.headerName`과 `data.token`을 가입·로그인 등 변경 요청의 헤더로 보냅니다. 세션 쿠키를 함께 전송하고 로그인·로그아웃 후에는 토큰을 다시 받습니다.
 
-주문·메뉴 기능을 연결할 때 고객 주문은 `/app/users/orders`, 회원 장바구니는 `/app/users/cart`, 직원 주문 처리는 `/app/manager/orders`, 메뉴 조회·관리는 `/app/menus` 아래의 권한 규칙을 사용합니다. 현장 단말 전용 서버는 `POST /app/kiosk/orders`를 전달할 때 `X-Kiosk-Key`를 추가합니다. 백엔드와 단말 전용 서버에 동일한 비밀값을 `CAFE_KIOSK_KEY`로 설정하세요. 이 값은 현장 단말을 식별하므로 공개 웹 프록시나 브라우저 번들에 배포하면 안 됩니다. 키 설정이 비어 있으면 현장 주문 요청을 거부합니다. 직원 주방 보드는 주문 목록을 조회하고 제조 시작·제조 완료·수령 완료·접수 취소를 저장합니다. 기존 DB에는 [주방 상태 마이그레이션](db/migrations/002_add_kitchen_status.sql)을 한 번 적용합니다. 적용 시 기존 주문은 접수 상태와 버전 1로 초기화됩니다.
+주문·메뉴 기능을 연결할 때 고객 주문은 `/app/users/orders`, 회원 장바구니는 `/app/users/cart`, 직원 주문 처리는 `/app/manager/orders`, 메뉴 조회는 `/app/menu` 아래의 공개 GET 경로를 사용합니다. 현장 단말 전용 서버는 `POST /app/kiosk/orders`를 전달할 때 `X-Kiosk-Key`를 추가합니다. 백엔드와 단말 전용 서버에 동일한 비밀값을 `CAFE_KIOSK_KEY`로 설정하세요. 이 값은 현장 단말을 식별하므로 공개 웹 프록시나 브라우저 번들에 배포하면 안 됩니다. 키 설정이 비어 있으면 현장 주문 요청을 거부합니다. 직원 주방 보드는 주문 목록을 조회하고 제조 시작·제조 완료·수령 완료·접수 취소를 저장합니다. 기존 DB에는 [주방 상태 마이그레이션](db/migrations/002_add_kitchen_status.sql)을 한 번 적용합니다. 적용 시 기존 주문은 접수 상태와 버전 1로 초기화됩니다.
+
+### 고객 메뉴 조회
+
+`GET /app/menu`는 공개 메뉴를 진열 순으로 반환합니다. `?categoryId=<UUID>`로 카테고리를 선택하고, `GET /app/menu/popular?limit=5`로 인기 메뉴를 조회합니다. `GET /app/menu/{menuId}` 응답에는 상품과 각 옵션 선택지의 정가·판매가가 포함됩니다. 브라우저는 같은 경로의 `/app` 대신 `/api`를 사용합니다.
+
+로컬에서 [예시 카탈로그](db/samples/catalog-local.sql)로 서버를 시작한 뒤 고객 앱의 [메뉴 화면](http://localhost:3000/menu)을 엽니다.
+
+```powershell
+.\gradlew.bat bootRun --args="--spring.profiles.active=local --spring.jpa.defer-datasource-initialization=true --spring.sql.init.data-locations=file:./db/samples/catalog-local.sql"
+```
+
+기존 MySQL에는 [메뉴 판매·옵션 필드](db/migrations/003_add_catalog_fields.sql)를 한 번 적용합니다. 기존 상품의 기본값은 판매 중, 인기 미지정, 진열 순서 0이며 기존 옵션 그룹은 선택·단일입니다. 과거 초기화 SQL로 만든 DB는 [선택지 외래 키 수정](db/migrations/004_repair_menu_option_item_group.sql)으로 선택지가 속한 그룹을 참조하게 합니다. 신규 DB용 `db/init_full.sql`에는 두 변경 사항이 반영되어 있습니다.
 
 ## 팀 RDS에 연결
 

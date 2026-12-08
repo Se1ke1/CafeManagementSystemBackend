@@ -7,9 +7,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.awt.*;
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -22,8 +23,13 @@ public class MenuController {
      * 메뉴 전체 확인
      * */
     @GetMapping
-    public BaseResponse<MenuPayload.MenuList> getAllMenu() {
-        return BaseResponse.success(menuService.getMenuList());
+    public BaseResponse<List<MenuPayload.MenuSummary>> getAllMenu(@RequestParam(required = false) String categoryId) {
+        return BaseResponse.success(menuService.getMenuList(categoryId));
+    }
+
+    @GetMapping("/popular")
+    public BaseResponse<List<MenuPayload.MenuSummary>> popularMenus(@RequestParam(required = false) String limit) {
+        return BaseResponse.success(menuService.getPopularMenus(limit));
     }
 
     /**

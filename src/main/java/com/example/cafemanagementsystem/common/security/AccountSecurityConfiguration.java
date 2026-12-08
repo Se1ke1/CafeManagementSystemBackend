@@ -85,7 +85,7 @@ public class AccountSecurityConfiguration {
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/app/csrf", "/app/me",
-                                "/app/menus/**", "/app/category").permitAll()
+                                "/app/menus/**", "/app/menu", "/app/menu/*", "/app/category").permitAll()
                         .requestMatchers(HttpMethod.POST, "/app/users/register", "/app/users/login",
                                 "/app/manager/login", "/app/admin/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/app/category/new").hasRole("ADMIN")

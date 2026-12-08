@@ -1,5 +1,6 @@
 package com.example.cafemanagementsystem.domains.menu.service;
 
+import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.domains.menu.entity.Category;
@@ -12,11 +13,15 @@ import com.example.cafemanagementsystem.domains.menu.repository.MenuItemReposito
 import com.example.cafemanagementsystem.domains.menu.repository.MenuOptionItemRepository;
 import com.example.cafemanagementsystem.domains.menu.repository.MenuOptionRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -27,18 +32,46 @@ public class MenuService {
     private final CategoryRepository categoryRepository;
 
 
-    /**
-     * DB에서 전체 메뉴 목록을 조회 후 FE에서 요구하는 형태로 가공 후 전달
-     * */
-    public MenuPayload.MenuList getMenuList() {
-        return new MenuPayload.MenuList();
+    @Transactional(readOnly = true)
+    public List<MenuPayload.MenuSummary> getMenuList(String categoryId) {
+        UUID category = categoryId == null ? null : parseId(categoryId);
+        return menuItemRepository.findVisibleMenus(category, false, Limit.unlimited()).stream()
+                .map(MenuPayload.MenuSummary::new).toList();
     }
 
-    /**
-     * DB에서 특정 메뉴를 조회 후 FE에서 요구하는 형태로 가공 후 전달
-     * */
+    @Transactional(readOnly = true)
+    public List<MenuPayload.MenuSummary> getPopularMenus(String limit) {
+        int count;
+        try {
+            count = limit == null ? 5 : Integer.parseInt(limit);
+        } catch (NumberFormatException e) {
+            throw new BaseException(BaseExceptionStatus.INVALID_POPULAR_MENU_LIMIT);
+        }
+        if (count < 1 || count > 100) {
+            throw new BaseException(BaseExceptionStatus.INVALID_POPULAR_MENU_LIMIT);
+        }
+        return menuItemRepository.findVisibleMenus(null, true, Limit.of(count)).stream()
+                .map(MenuPayload.MenuSummary::new).toList();
+    }
+
+    @Transactional(readOnly = true)
     public MenuPayload.MenuDetail getMenuDetail(String menuId) {
-        return new MenuPayload.MenuDetail();
+        UUID id = parseId(menuId);
+        MenuItem menu = menuItemRepository.findVisibleMenu(id)
+                .orElseThrow(() -> new BaseException(BaseExceptionStatus.MENU_NOT_FOUND));
+
+        Map<MenuOption, List<MenuPayload.OptionItem>> choicesByGroup = new LinkedHashMap<>();
+        for (MenuOptionItem item : menuOptionItemRepository.findVisibleChoices(id)) {
+            choicesByGroup.computeIfAbsent(item.getOption(), group -> new ArrayList<>())
+                    .add(new MenuPayload.OptionItem(item));
+        }
+        List<MenuPayload.OptionGroup> groups = choicesByGroup.entrySet().stream()
+                .map(entry -> new MenuPayload.OptionGroup(entry.getKey(), entry.getValue())).toList();
+        return new MenuPayload.MenuDetail(menu, groups);
+    }
+
+    private UUID parseId(String value) {
+        return BaseEntity.parseId(value).orElseThrow(() -> new BaseException(BaseExceptionStatus.INVALID_CATALOG_ID));
     }
 
     /**

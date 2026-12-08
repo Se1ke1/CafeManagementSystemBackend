@@ -370,7 +370,7 @@ paths:
         - 카탈로그
       operationId: listCategories
       summary: 카테고리 트리용 평면 목록
-      x-implementation: change
+      x-implementation: current
       x-access: 공개
       security: []
       responses:
@@ -384,7 +384,7 @@ paths:
         - 카탈로그
       operationId: listMenus
       summary: 고객 메뉴 목록
-      x-implementation: change
+      x-implementation: current
       x-access: 공개
       security: []
       parameters:
@@ -405,7 +405,7 @@ paths:
         - 카탈로그
       operationId: listPopularMenus
       summary: 관리자가 지정한 인기 메뉴
-      x-implementation: proposed
+      x-implementation: current
       x-access: 공개
       security: []
       parameters:
@@ -450,7 +450,7 @@ paths:
         - 카탈로그
       operationId: getMenu
       summary: 메뉴 및 옵션 상세
-      x-implementation: change
+      x-implementation: current
       x-access: 공개
       security: []
       parameters:

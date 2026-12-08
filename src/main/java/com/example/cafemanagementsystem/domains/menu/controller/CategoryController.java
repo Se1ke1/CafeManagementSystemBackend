@@ -1,7 +1,7 @@
 package com.example.cafemanagementsystem.domains.menu.controller;
 
 import com.example.cafemanagementsystem.common.entity.BaseResponse;
-import com.example.cafemanagementsystem.domains.menu.entity.Category;
+import com.example.cafemanagementsystem.domains.menu.payload.MenuPayload;
 import com.example.cafemanagementsystem.domains.menu.service.CategoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -19,7 +19,7 @@ public class CategoryController {
      * 카테고리 전체 조회
      * */
     @GetMapping
-    public BaseResponse<List<Category>> getAllCategories() {
+    public BaseResponse<List<MenuPayload.CategoryList>> getAllCategories() {
         return BaseResponse.success(categoryService.getAllCategories());
     }
 }

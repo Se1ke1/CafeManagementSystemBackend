@@ -8,6 +8,9 @@ import lombok.Getter;
 @Getter
 public enum BaseExceptionStatus {
     CATEGORY_NOT_FOUND(400, "해당 카테고리가 존재하지 않습니다."),
+    INVALID_CATALOG_ID(400, "BAD_REQUEST", "카테고리 또는 메뉴 ID는 UUID 형식이어야 합니다."),
+    INVALID_POPULAR_MENU_LIMIT(400, "BAD_REQUEST", "인기 메뉴 조회 건수는 1~100 사이의 정수여야 합니다."),
+    MENU_NOT_FOUND(404, "NOT_FOUND", "메뉴를 찾을 수 없습니다."),
     ACCOUNT_ROLE_REQUIRED(400, "BAD_REQUEST", "An account role is required"),
     STAFF_ROLE_REQUIRED(400, "BAD_REQUEST", "직원 또는 관리자 역할을 선택하세요."),
     INVALID_USERNAME(400, "BAD_REQUEST", "username must have between 1 and 100 characters"),
