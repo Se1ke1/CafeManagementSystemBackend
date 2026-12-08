@@ -1247,7 +1247,7 @@ paths:
         - 주방
       operationId: listKitchenOrders
       summary: 직원·관리자 진행 중 주문 보드
-      x-implementation: change
+      x-implementation: current
       x-access: EMPLOYEE 또는 ADMIN
       security:
         - SessionCookie: []
@@ -1312,7 +1312,7 @@ paths:
         - 주방
       operationId: advanceKitchenOrder
       summary: 제조·수령 단계 전환
-      x-implementation: proposed
+      x-implementation: current
       x-access: EMPLOYEE 또는 ADMIN
       security:
         - SessionCookie: []
@@ -1332,7 +1332,7 @@ paths:
               $ref: '#/components/schemas/ChangeOrderStatus'
       responses:
         '200':
-          $ref: '#/components/responses/OrderStateSuccess'
+          $ref: '#/components/responses/KitchenOrderStateSuccess'
         '404':
           $ref: '#/components/responses/Failure'
         '409':
@@ -1345,7 +1345,7 @@ paths:
         - 주방
       operationId: cancelKitchenOrder
       summary: 직원·관리자 주문 취소
-      x-implementation: proposed
+      x-implementation: current
       x-access: EMPLOYEE 또는 ADMIN
       security:
         - SessionCookie: []
@@ -1365,7 +1365,7 @@ paths:
               $ref: '#/components/schemas/CancelOrder'
       responses:
         '200':
-          $ref: '#/components/responses/OrderStateSuccess'
+          $ref: '#/components/responses/KitchenOrderStateSuccess'
         '404':
           $ref: '#/components/responses/Failure'
         '409':
@@ -2728,12 +2728,55 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/OrderDetail'
+            $ref: '#/components/schemas/KitchenTicket'
         nextCursor:
           anyOf:
             - type: string
             - type: 'null'
       additionalProperties: false
+    KitchenTicket:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, status, version, totalSellAmount, items]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        version:
+          type: integer
+          minimum: 1
+        totalSellAmount:
+          $ref: '#/components/schemas/Money'
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [menuName, quantity, optionSummary]
+            properties:
+              menuName:
+                type: string
+              quantity:
+                type: integer
+              optionSummary:
+                type: [string, 'null']
+    KitchenOrderState:
+      type: object
+      additionalProperties: false
+      required: [orderId, status, version, updatedAt]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Id'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        version:
+          type: integer
+          minimum: 1
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
     OrderState:
       type: object
       required:
@@ -3541,6 +3584,22 @@ components:
                 refundedAt: null
               notificationChannel: ORDER_NUMBER
             error: null
+    KitchenOrderStateSuccess:
+      description: 저장한 주방 주문 상태와 버전
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data, error]
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                const: true
+              data:
+                $ref: '#/components/schemas/KitchenOrderState'
+              error:
+                type: 'null'
     OrderStateSuccess:
       description: 성공. data의 스키마를 참조한다.
       content:

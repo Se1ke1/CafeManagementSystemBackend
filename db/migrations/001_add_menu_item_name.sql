@@ -1,0 +1,2 @@
+ALTER TABLE `menu_item`
+    ADD COLUMN `name` VARCHAR(255) NOT NULL COMMENT '메뉴명';

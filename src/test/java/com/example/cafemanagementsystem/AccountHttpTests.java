@@ -41,13 +41,13 @@ class AccountHttpTests {
 
     @Test
     void anonymousVisitorHasGuestRoleWithoutCreatingAnAccount() throws Exception {
-        Long before = jdbc.queryForObject("select count(*) from cafe_users", Long.class);
+        Long before = jdbc.queryForObject("select count(*) from `user`", Long.class);
         mvc.perform(get("/app/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.role").value("GUEST"));
-        assertThat(jdbc.queryForObject("select count(*) from cafe_users", Long.class)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select count(*) from `user`", Long.class)).isEqualTo(before);
     }
 
     @Test
@@ -108,7 +108,7 @@ class AccountHttpTests {
         String username = "forbidden-" + caller;
         var registration = new StaffRegistration(username, "sample-password", "직원", Role.EMPLOYEE);
         assertThatThrownBy(() -> adminController.register(registration)).isInstanceOf(AccessDeniedException.class);
-        assertThat(jdbc.queryForObject("select count(*) from cafe_users where username = ?", Long.class, username))
+        assertThat(jdbc.queryForObject("select count(*) from `user` where username = ?", Long.class, username))
                 .isZero();
         // A protected method must refuse the caller before it looks up the target account.
         assertThatThrownBy(() -> adminController.update("missing", new StaffUpdate("수정", null)))
@@ -175,10 +175,10 @@ class AccountHttpTests {
 
     private void insertAccount(String username, String password, Role role) {
         jdbc.update("""
-                insert into cafe_users
+                insert into `user`
                   (id, username, active_username, password, name, role, state, created_at, updated_at)
-                values (?, ?, ?, ?, ?, ?, true, current_timestamp, current_timestamp)
-                """, java.util.UUID.randomUUID().toString(), username, username, encoder.encode(password), username, role.name());
+                values (random_uuid(), ?, ?, ?, ?, ?, true, current_timestamp, current_timestamp)
+                """, username, username, encoder.encode(password), username, role.name());
     }
 
     private MockHttpSession login(String path, String id, String password, Role expectedRole) throws Exception {

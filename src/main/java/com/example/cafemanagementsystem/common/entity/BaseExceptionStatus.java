@@ -14,6 +14,11 @@ public enum BaseExceptionStatus {
     INVALID_DISPLAY_NAME(400, "BAD_REQUEST", "name must have between 1 and 100 characters"),
     INVALID_PASSWORD(400, "BAD_REQUEST", "Password must be nonblank and at most 72 UTF-8 bytes"),
     INVALID_CREDENTIALS(401, "UNAUTHORIZED", "Invalid credentials"),
+    INVALID_KITCHEN_QUERY(400, "주문 목록 조회 조건을 확인해 주세요."),
+    INVALID_KITCHEN_REQUEST(400, "주문 상태 변경 요청을 확인해 주세요."),
+    ORDER_NOT_FOUND(404, "주문을 찾을 수 없습니다."),
+    VERSION_CONFLICT(409, "다른 직원이 이미 처리한 주문입니다."),
+    INVALID_STATUS_TRANSITION(409, "현재 주문 상태에서 수행할 수 없는 작업입니다."),
     STAFF_ACCOUNT_NOT_FOUND(404, "NOT_FOUND", "Staff account not found"),
     USERNAME_ALREADY_REGISTERED(409, "CONFLICT", "Username is already registered"),
     SERVER_NOT_AVAILABLE(500, "서버 내부 오류가 발생했습니다.");

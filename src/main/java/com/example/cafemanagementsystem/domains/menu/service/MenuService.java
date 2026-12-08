@@ -45,7 +45,7 @@ public class MenuService {
      * 신규 메뉴 추가 요청
      * */
     public Boolean addMenu(MenuPayload.MenuAdd payload) {
-        Category category = categoryRepository.findById(payload.categoryId()).orElseThrow(
+        Category category = categoryRepository.findByUuidString(payload.categoryId()).orElseThrow(
                 () -> new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND)
         );
 

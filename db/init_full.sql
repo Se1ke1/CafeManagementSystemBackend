@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS `menu_item` (
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '갱신일',
     state BOOLEAN NOT NULL DEFAULT TRUE COMMENT '논리 삭제 여부',
+    name VARCHAR(255) NOT NULL COMMENT '메뉴명',
     description VARCHAR(255) NULL COMMENT '설명',
     image_url VARCHAR(255) NULL COMMENT '이미지 URL',
     base_price BIGINT NOT NULL DEFAULT 0 COMMENT '정가',
@@ -85,6 +86,10 @@ CREATE TABLE IF NOT EXISTS `order` (
 
     base_price BIGINT NOT NULL COMMENT '결제 총 정가',
     sell_price BIGINT NOT NULL COMMENT '결제 총 판매가',
+    kitchen_status VARCHAR(16) NOT NULL DEFAULT 'RECEIVED',
+    kitchen_version BIGINT NOT NULL DEFAULT 1,
+    cancel_reason VARCHAR(200) NULL,
+    INDEX ix_order_kitchen_board (state, kitchen_status, created_at, id),
 
     PRIMARY KEY (`id`)
 ) COMMENT '주문';

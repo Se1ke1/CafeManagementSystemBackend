@@ -20,7 +20,7 @@ public final class UserPayloads {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Account(String id, String username, String name, Role role) {
         public static Account from(User user) {
-            return new Account(user.getId(), user.getUsername(), user.getName(), user.getRole());
+            return new Account(user.getId().toString(), user.getUsername(), user.getName(), user.getRole());
         }
 
         public static Account guest() {

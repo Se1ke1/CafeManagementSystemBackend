@@ -8,13 +8,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.UUID;
 
-public interface UserRepository extends JpaRepository<User, String> {
+public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByActiveUsernameAndStateTrue(String username);
 
-    Optional<User> findByIdAndStateTrue(String id);
+    Optional<User> findByIdAndStateTrue(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id and u.state = true")
-    Optional<User> lockActiveById(@Param("id") String id);
+    Optional<User> lockActiveById(@Param("id") UUID id);
 }

@@ -1,5 +1,6 @@
 package com.example.cafemanagementsystem.common.security;
 
+import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.Role;
 import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -28,7 +29,7 @@ public final class AccountAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         HttpSession session = request.getSession(false);
         if (session != null && session.getAttribute(ACCOUNT_ID) instanceof String id) {
-            users.findByIdAndStateTrue(id)
+            BaseEntity.parseId(id).flatMap(users::findByIdAndStateTrue)
                     .filter(user -> user.getRole() != Role.GUEST)
                     .ifPresent(user -> accountSession.authenticateRequest(user, request, response));
         }

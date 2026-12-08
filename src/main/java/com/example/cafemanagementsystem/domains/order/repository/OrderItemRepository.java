@@ -3,5 +3,7 @@ package com.example.cafemanagementsystem.domains.order.repository;
 import com.example.cafemanagementsystem.domains.order.entity.OrderItem;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface OrderItemRepository extends JpaRepository<OrderItem, String> {
+import java.util.UUID;
+
+public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
 }

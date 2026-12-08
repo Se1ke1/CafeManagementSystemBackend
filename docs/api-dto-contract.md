@@ -12,8 +12,8 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 역할별 로그인·회원가입·세션·CSRF·직원 계정 쓰기 |
-| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 메뉴 목록·상세, 관리자 메뉴 등록, 직원 주문 목록 |
+| `current` | 현재 HTTP 계약을 유지한다. | 역할별 로그인·회원가입·세션·CSRF·직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
+| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 메뉴 목록·상세, 관리자 메뉴 등록 |
 | `proposed` | 새로 구현할 HTTP 계약이다. | 회원 장바구니, 견적·주문·영수증, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
@@ -157,10 +157,10 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 
 | 경로 | 입력 | 출력 |
 | --- | --- | --- |
-| `GET /manager/orders` | 선택 쿼리 `status, cursor, limit` | `KitchenBoard {items:OrderDetail[],nextCursor}`. 기본 조회는 접수·제조 중·수령 대기 주문을 포함한다. |
+| `GET /manager/orders` | 선택 쿼리 `status, cursor, limit` | `KitchenBoard {items:KitchenTicket[],nextCursor}`. 접수·제조 중·수령 대기 주문을 오래된 순서로 반환한다. 티켓에는 주문 UUID, 상태, 버전, 생성 시각, 판매 총액 및 메뉴명·수량·선택지가 들어간다. |
 | `GET /manager/orders/{orderId}` | 주문 UUID | `OrderDetail` |
-| `PATCH /manager/orders/{orderId}/status` | `ChangeOrderStatus {expectedVersion,status}` | `OrderState` |
-| `POST /manager/orders/{orderId}/cancel` | `CancelOrder {expectedVersion,reason?}` | `OrderState` |
+| `PATCH /manager/orders/{orderId}/status` | `ChangeOrderStatus {expectedVersion,status}` | `KitchenOrderState {orderId,status,version,updatedAt}` |
+| `POST /manager/orders/{orderId}/cancel` | `CancelOrder {expectedVersion,reason?}` | `KitchenOrderState`. 접수 단계에서 취소하고 전달한 사유를 저장한다. |
 | `GET /manager/orders/stream` | 직원 또는 관리자 세션 | 주방 주문의 `OrderChanged` 이벤트 |
 
 | 현재 상태 | 가능한 다음 상태 | 처리 주체 |
@@ -170,7 +170,7 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 | `READY` 수령 대기 | `COMPLETED` 제공 완료 | 직원·관리자 |
 | `COMPLETED`, `CANCELLED` | 최종 상태 | 이력·영수증 조회 가능 |
 
-취소 가능 시점은 1차 구현에서 접수 상태까지로 제안한다. 취소가 성공하면 모의 결제는 전액 `REFUNDED`가 되고 `refundedAt`이 채워진다. `payment.amount`에는 최초 결제액이 남는다. 주문은 버전 1에서 시작하고 한 번 변경될 때마다 1씩 증가한다. 두 직원이 같은 버전으로 누르거나 취소와 제조 시작이 겹치면 한 요청만 성공한다. 나머지 요청은 409를 받고 상세를 다시 읽는다.
+주문은 버전 1에서 시작하고 한 번 변경될 때마다 1씩 증가한다. 두 직원이 같은 버전으로 누르거나 취소와 제조 시작이 겹치면 한 요청만 성공한다. 나머지 요청은 409를 받고 보드를 다시 읽는다. 수령 완료·취소 주문은 보드에서 제외한다. 결제 연동 시 전액 환불과 `refundedAt` 기록은 별도 구현 대상이다.
 
 | SSE 주소 | 이벤트 이름 | JSON `data`와 FE 동작 |
 | --- | --- | --- |

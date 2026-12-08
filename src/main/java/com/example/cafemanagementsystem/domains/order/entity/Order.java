@@ -2,13 +2,17 @@ package com.example.cafemanagementsystem.domains.order.entity;
 
 import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import jakarta.persistence.*;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.util.List;
 
 @Entity
-@Table(name = "order")
+@Table(name = "`order`")
 @SuperBuilder
 @RequiredArgsConstructor
 public class Order extends BaseEntity {
@@ -21,5 +25,20 @@ public class Order extends BaseEntity {
 
     @Column(name = "sell_price")
     private Long sellPrice;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'RECEIVED'")
+    @Column(nullable = false, length = 16)
+    private KitchenStatus kitchenStatus = KitchenStatus.RECEIVED;
+
+    @Builder.Default
+    @ColumnDefault("1")
+    @Column(nullable = false)
+    private long kitchenVersion = 1;
+
+    @Column(length = 200)
+    private String cancelReason;
 
 }

@@ -1,5 +1,6 @@
 package com.example.cafemanagementsystem.domains.users.service;
 
+import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.common.entity.Role;
@@ -65,7 +66,7 @@ public class AccountService {
     }
 
     private User lockStaff(String id) {
-        return users.lockActiveById(id)
+        return BaseEntity.parseId(id).flatMap(users::lockActiveById)
                 .filter(user -> user.getRole().isStaff())
                 .orElseThrow(() -> new BaseException(BaseExceptionStatus.STAFF_ACCOUNT_NOT_FOUND));
     }

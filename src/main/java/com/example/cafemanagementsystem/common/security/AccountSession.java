@@ -22,7 +22,7 @@ public class AccountSession {
         if (previous != null) {
             previous.invalidate();
         }
-        request.getSession(true).setAttribute(AccountAuthenticationFilter.ACCOUNT_ID, user.getId());
+        request.getSession(true).setAttribute(AccountAuthenticationFilter.ACCOUNT_ID, user.getId().toString());
         return authenticateRequest(user, request, response);
     }
 

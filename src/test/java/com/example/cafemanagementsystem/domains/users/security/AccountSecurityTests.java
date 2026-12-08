@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
@@ -130,7 +131,8 @@ class AccountSecurityTests {
     void refreshesAccessWhenAnActiveSessionLosesItsAccount() throws Exception {
         MockHttpSession session = sessionFor(Role.EMPLOYEE);
         check(get("/app/manager/orders/42"), session, 200);
-        when(users.findByIdAndStateTrue(Role.EMPLOYEE.name())).thenReturn(Optional.empty());
+        UUID accountId = UUID.fromString((String) session.getAttribute(AccountAuthenticationFilter.ACCOUNT_ID));
+        when(users.findByIdAndStateTrue(accountId)).thenReturn(Optional.empty());
         check(get("/app/manager/orders/42"), session, 401);
     }
 
@@ -138,10 +140,11 @@ class AccountSecurityTests {
         MockHttpSession session = new MockHttpSession();
         if (role != Role.GUEST) {
             User user = mock(User.class);
-            when(user.getId()).thenReturn(role.name());
+            UUID accountId = UUID.randomUUID();
+            when(user.getId()).thenReturn(accountId);
             when(user.getRole()).thenReturn(role);
-            when(users.findByIdAndStateTrue(role.name())).thenReturn(Optional.of(user));
-            session.setAttribute(AccountAuthenticationFilter.ACCOUNT_ID, role.name());
+            when(users.findByIdAndStateTrue(accountId)).thenReturn(Optional.of(user));
+            session.setAttribute(AccountAuthenticationFilter.ACCOUNT_ID, accountId.toString());
         }
         return session;
     }

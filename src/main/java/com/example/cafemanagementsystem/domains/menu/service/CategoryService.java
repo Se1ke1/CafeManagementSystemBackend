@@ -23,7 +23,7 @@ public class CategoryService {
     }
 
     public Category getCategoryById(String id) {
-        return categoryRepository.findById(id).orElse(null);
+        return categoryRepository.findByUuidString(id).orElse(null);
     }
 
     @Transactional
@@ -34,7 +34,7 @@ public class CategoryService {
         // TODO : categoryName과 upperCategoryId에 대하여 UNIQUE CONSTRAINT 체크
         // 이유 : 어느 한 카테고리 이하에서 동일한 카테고리명이 노출되는 것을 방지
 
-        Category upperCategory = categoryRepository.findById(upperCategoryId).orElse(null);
+        Category upperCategory = categoryRepository.findByUuidString(upperCategoryId).orElse(null);
 
         Date now = new Date();
 
@@ -52,7 +52,7 @@ public class CategoryService {
 
     @Transactional
     public Category updateCategory(MenuPayload.CategoryUpdate payload) {
-        Category category = categoryRepository.findById(payload.categoryId()).orElseThrow(
+        Category category = categoryRepository.findByUuidString(payload.categoryId()).orElseThrow(
                 () -> new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND)
         );
         String categoryName = payload.categoryName();
@@ -60,7 +60,7 @@ public class CategoryService {
 
         Date now = new Date();
 
-        Category upperCategory = categoryRepository.findById(upperCategoryId).orElse(null);
+        Category upperCategory = categoryRepository.findByUuidString(upperCategoryId).orElse(null);
 
         category.setCategoryName(categoryName);
         category.setUpperCategory(upperCategory);
@@ -72,7 +72,7 @@ public class CategoryService {
 
     @Transactional
     public Boolean deleteCategory(MenuPayload.CategoryDelete payload) {
-        Category category = categoryRepository.findById(payload.categoryId()).orElseThrow(
+        Category category = categoryRepository.findByUuidString(payload.categoryId()).orElseThrow(
                 () -> new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND)
         );
 
