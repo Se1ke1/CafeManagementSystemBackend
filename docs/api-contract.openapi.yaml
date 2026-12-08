@@ -863,7 +863,7 @@ paths:
         - 주문
       operationId: createCustomerOrder
       summary: 주문 생성 및 모의 결제
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -927,7 +927,7 @@ paths:
         - 주문
       operationId: getCustomerOrder
       summary: 본인 주문 상세
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -975,7 +975,7 @@ paths:
         - 주문
       operationId: getCustomerReceipt
       summary: 영수증 재조회
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []

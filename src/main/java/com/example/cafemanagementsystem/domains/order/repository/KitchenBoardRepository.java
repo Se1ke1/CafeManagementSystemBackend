@@ -43,14 +43,14 @@ public interface KitchenBoardRepository extends Repository<Order, UUID> {
     }
 
     @Query("""
-            select line.order.id as orderId, line.id as itemId, menu.name as menuName,
-                   line.quantity as quantity, choice.itemName as optionName
+            select line.order.id as orderId, line.id as itemId, coalesce(line.menuName, menu.name) as menuName,
+                   line.quantity as quantity, coalesce(selection.optionItemName, choice.itemName) as optionName
             from OrderItem line
             join line.menuItem menu
             left join line.selectedItems selection on selection.state = true
             left join selection.menuOptionItem choice
             where line.order.id in :ids and line.state = true
-            order by line.createdAt, line.id, selection.createdAt, selection.id
+            order by line.linePosition, line.createdAt, line.id, selection.optionPosition, selection.createdAt, selection.id
             """)
     List<ItemRow> findItems(@Param("ids") Collection<UUID> ids);
 }

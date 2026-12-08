@@ -3,6 +3,7 @@ package com.example.cafemanagementsystem.domains.order.entity;
 import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.Builder;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
@@ -12,12 +13,14 @@ import org.hibernate.type.SqlTypes;
 import java.util.List;
 
 @Entity
+@Getter
 @Table(name = "`order`")
 @SuperBuilder
 @RequiredArgsConstructor
 public class Order extends BaseEntity {
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OrderBy("linePosition, id")
     private List<OrderItem> orderItems;
 
     @Column(name = "base_price")

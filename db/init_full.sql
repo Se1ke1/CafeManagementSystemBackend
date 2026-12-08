@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS `checkout_attempt`;
 DROP TABLE IF EXISTS `member_cart_option`;
 DROP TABLE IF EXISTS `member_cart_line`;
 DROP TABLE IF EXISTS `member_cart`;
@@ -140,6 +141,10 @@ CREATE TABLE IF NOT EXISTS `order_item` (
     base_price BIGINT NOT NULL COMMENT '상품 기본 정가',
     sell_price BIGINT NOT NULL COMMENT '상품 기본 판매가',
     quantity INT NOT NULL COMMENT '주문 수량',
+    menu_name VARCHAR(100) NULL,
+    line_position INT NULL,
+    unit_base_amount BIGINT NULL,
+    unit_sell_amount BIGINT NULL,
 
     PRIMARY KEY (`id`),
     CONSTRAINT fk_order_item_order FOREIGN KEY (`order_id`) REFERENCES `order`(`id`),
@@ -156,8 +161,36 @@ CREATE TABLE IF NOT EXISTS `order_option_item` (
     menu_option_item_id BINARY(16) NOT NULL COMMENT '선택된 선택지 ID',
     base_price BIGINT NOT NULL COMMENT '선택지 정가 보정치',
     sell_price BIGINT NOT NULL COMMENT '선택지 판매가 보정치',
+    option_position INT NULL,
+    group_id BINARY(16) NULL,
+    group_name VARCHAR(100) NULL,
+    option_item_name VARCHAR(100) NULL,
 
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_order_option_item_order_item` FOREIGN KEY (`order_item_id`) REFERENCES `order_item`(`id`),
     CONSTRAINT `fk_order_option_item_menu_option_item` FOREIGN KEY (`menu_option_item_id`) REFERENCES menu_option_item(`id`)
 ) COMMENT '주문 항목 옵션';
+
+CREATE TABLE IF NOT EXISTS checkout_attempt (
+    id BINARY(16) NOT NULL,
+    user_id BINARY(16) NOT NULL,
+    request_key BINARY(16) NOT NULL,
+    digest VARCHAR(64) NOT NULL,
+    order_id BINARY(16) NULL,
+    paid_quote_id BINARY(16) NULL,
+    receipt_id BINARY(16) NULL,
+    order_type VARCHAR(16) NULL,
+    payment_method VARCHAR(16) NULL,
+    payment_provider VARCHAR(16) NULL,
+    notification_channel VARCHAR(16) NULL,
+    phone_number VARCHAR(16) NULL,
+    paid_at DATETIME(3) NULL,
+    refunded_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_checkout_owner_key UNIQUE (user_id, request_key),
+    CONSTRAINT uk_checkout_order UNIQUE (order_id),
+    CONSTRAINT uk_checkout_paid_quote UNIQUE (paid_quote_id),
+    CONSTRAINT uk_checkout_receipt UNIQUE (receipt_id),
+    CONSTRAINT fk_checkout_user FOREIGN KEY (user_id) REFERENCES `user` (id),
+    CONSTRAINT fk_checkout_order FOREIGN KEY (order_id) REFERENCES `order` (id)
+) ENGINE=InnoDB;

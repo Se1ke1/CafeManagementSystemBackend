@@ -4,6 +4,7 @@ import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.domains.order.entity.KitchenStatus;
 import com.example.cafemanagementsystem.domains.order.payload.KitchenOrderState;
 import com.example.cafemanagementsystem.domains.order.repository.OrderRepository;
+import com.example.cafemanagementsystem.domains.order.repository.CheckoutStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import static com.example.cafemanagementsystem.domains.order.entity.KitchenStatu
 @RequiredArgsConstructor
 public class KitchenOrderService {
     private final OrderRepository orders;
+    private final CheckoutStore checkout;
 
     public KitchenOrderState advance(UUID id, KitchenOrderState.Advance request) {
         if (request.status() == null) throw new BaseException(INVALID_KITCHEN_REQUEST);
@@ -43,11 +45,13 @@ public class KitchenOrderService {
         if (version == null || version < 1 || version > 9_007_199_254_740_991L) {
             throw new BaseException(INVALID_KITCHEN_REQUEST);
         }
-        int changed = orders.transition(id, version, previous, next, new Date(), reason);
+        Date updatedAt = new Date();
+        int changed = orders.transition(id, version, previous, next, updatedAt, reason);
         var current = orders.findProgress(id).orElseThrow(() -> new BaseException(ORDER_NOT_FOUND));
         if (changed == 0) {
             throw new BaseException(current.getVersion() == version ? INVALID_STATUS_TRANSITION : VERSION_CONFLICT);
         }
+        if (next == CANCELLED) checkout.refund(id, updatedAt);
         return new KitchenOrderState(id, current.getStatus(), current.getVersion(), current.getUpdatedAt().toInstant());
     }
 }

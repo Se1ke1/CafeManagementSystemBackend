@@ -1,0 +1,102 @@
+package com.example.cafemanagementsystem.domains.order.repository;
+
+import com.example.cafemanagementsystem.domains.cart.payload.CartPayload.PriceQuote;
+import com.example.cafemanagementsystem.domains.menu.entity.MenuItem;
+import com.example.cafemanagementsystem.domains.menu.entity.MenuOptionItem;
+import com.example.cafemanagementsystem.domains.order.entity.CheckoutAttempt;
+import com.example.cafemanagementsystem.domains.order.entity.Order;
+import com.example.cafemanagementsystem.domains.order.entity.OrderItem;
+import com.example.cafemanagementsystem.domains.order.entity.OrderOptionItem;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
+import com.example.cafemanagementsystem.domains.users.entity.User;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+@RequiredArgsConstructor
+public class CheckoutStore {
+    private final EntityManager entities;
+
+    public record Attempt(String digest, UUID orderId) {
+        public boolean declined() { return orderId == null; }
+    }
+
+    public Optional<Attempt> findAttempt(UUID owner, UUID key) {
+        return entities.createQuery("""
+                select a from CheckoutAttempt a where a.owner.id = :owner and a.requestKey = :key
+                """, CheckoutAttempt.class).setParameter("owner", owner).setParameter("key", key)
+                .getResultList().stream().findFirst().map(a -> new Attempt(a.getDigest(), a.orderId()));
+    }
+
+    public boolean isConsumed(UUID owner, UUID quoteId) {
+        return entities.createQuery("""
+                select count(a) from CheckoutAttempt a where a.owner.id = :owner and a.paidQuoteId = :quote
+                """, Long.class).setParameter("owner", owner).setParameter("quote", quoteId).getSingleResult() != 0;
+    }
+
+    public void decline(UUID owner, UUID key, String digest) {
+        entities.persist(new CheckoutAttempt(entities.getReference(User.class, owner), key, digest));
+    }
+
+    public OrderDetail approve(UUID owner, UUID key, String digest, CreateOrder request, PriceQuote quote) {
+        List<OrderItem> items = new ArrayList<>();
+        var order = Order.builder().orderItems(items).basePrice(quote.totalBaseAmount())
+                .sellPrice(quote.totalSellAmount()).build();
+        for (var priced : quote.items()) {
+            List<OrderOptionItem> selections = new ArrayList<>();
+            var line = OrderItem.builder().order(order).linePosition(items.size())
+                    .menuItem(entities.getReference(MenuItem.class, priced.menuId())).menuName(priced.menuName())
+                    .quantity(priced.quantity()).basePrice(priced.basePrice()).sellPrice(priced.sellPrice())
+                    .unitBaseAmount(priced.unitBaseAmount()).unitSellAmount(priced.unitSellAmount())
+                    .selectedItems(selections).build();
+            items.add(line);
+            for (var choice : priced.selectedOptions()) {
+                selections.add(OrderOptionItem.builder().orderItem(line).optionPosition(selections.size())
+                        .menuOptionItem(entities.getReference(MenuOptionItem.class, choice.optionItemId()))
+                        .groupId(choice.groupId()).groupName(choice.groupName()).optionItemName(choice.optionItemName())
+                        .basePrice(choice.basePrice()).sellPrice(choice.sellPrice()).build());
+            }
+        }
+        entities.persist(order);
+        var attempt = new CheckoutAttempt(entities.getReference(User.class, owner), key, digest);
+        attempt.approve(order, request);
+        entities.persist(attempt);
+        return attempt.detail(true);
+    }
+
+    private Optional<CheckoutAttempt> approvedOrder(UUID owner, UUID orderId) {
+        return entities.createQuery("""
+                select a from CheckoutAttempt a join fetch a.order o
+                where a.owner.id = :owner and o.id = :order and o.state = true
+                """, CheckoutAttempt.class).setParameter("owner", owner).setParameter("order", orderId)
+                .getResultList().stream().findFirst();
+    }
+
+    public OrderDetail original(UUID owner, UUID orderId) {
+        return approvedOrder(owner, orderId).orElseThrow().detail(true);
+    }
+
+    public Optional<OrderDetail> detail(UUID owner, UUID orderId) {
+        return approvedOrder(owner, orderId).map(order -> order.detail(false));
+    }
+
+    public Optional<OrderReceipt> receipt(UUID owner, UUID orderId) {
+        return approvedOrder(owner, orderId).map(CheckoutAttempt::receipt);
+    }
+
+    public void refund(UUID orderId, Date refundedAt) {
+        entities.createQuery("""
+                update CheckoutAttempt a set a.refundedAt = :time
+                where a.order.id = :order and a.refundedAt is null
+                """).setParameter("time", refundedAt).setParameter("order", orderId).executeUpdate();
+    }
+}

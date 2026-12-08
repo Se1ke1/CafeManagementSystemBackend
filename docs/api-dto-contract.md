@@ -12,9 +12,9 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 역할별 로그인·회원가입·세션·CSRF, 회원 장바구니·견적, 직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·견적·주문 생성·모의 결제·상세·영수증, 직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
 | `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
-| `proposed` | 새로 구현할 HTTP 계약이다. | 주문 생성·영수증, 이미지 업로드, 운영 설정 |
+| `proposed` | 새로 구현할 HTTP 계약이다. | 회원 주문 이력·고객 취소, 키오스크 주문·영수증, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
 
@@ -204,8 +204,8 @@ data: {"scope":"MENU","id":"00000000-0000-4000-8000-000000000010","occurredAt":"
 | 메뉴 목록·인기·상세 | Spring과 `userapp`은 단수형 `/menu`를 사용한다. 세션 없이 목록과 인기 메뉴를 읽고, 상세에서 `optionGroups[].items[]`와 각 단계의 이미지 URL을 받는다. 별도 키오스크는 기존 복수형 호출을 사용한다. |
 | 카테고리 엔티티의 상위 카테고리 참조, FE의 숫자 ID 또는 `name` | Spring은 활성 카테고리를 `Category {id,categoryName,parentId}`로 반환하고 `userapp`은 문자열 UUID를 목록 필터에 사용한다. |
 | Spring 관리자 메뉴·카테고리 쓰기 경로와 Next 프록시의 접두어 차이 | 관리자 카탈로그를 `/api/admin/… → /app/admin/…` 아래에 둔다. Spring의 관리자 계정 관리와 같은 접두어다. |
-| 고객 FE의 공통 주문 주소, 결제 후 이동 경로 `/order/{orderNo}`와 실제 페이지 `/oder/[orderNo]`의 차이 | 로그인 고객은 `/api/users/orders`, 현장 고객은 `/api/kiosk/orders`를 쓴다. 고객 상태 화면과 결제 후 이동을 `/order/{orderId}`로 통일하도록 제안한다. 생성 응답의 `id`로 조회하고 `orderNo`를 화면에 표시한다. |
-| FE 주문의 단일 `totalAmount`·`optionSummary`, Spring의 빈 `OrderRequest`·`OrderOptionItem` | 수량·선택지 ID로 견적을 받고 생성 시 `quoteId`를 보낸다. 조회에서는 `items[].selectedOptions[]` 및 정가·판매가를 읽는다. 주문 엔티티에 두 가격 필드는 이미 있다. 상품·선택지 이름도 주문 시점에 보존해야 이전 영수증을 재현할 수 있다. |
+| 고객 FE의 공통 주문 주소와 호출번호 기반 경로 | `userapp`은 `POST /api/users/orders` 승인 후 `/order/{orderId}`로 이동한다. 영수증은 주문 UUID로 다시 조회하고 호출번호는 화면에 표시한다. |
+| 예전 FE 주문의 단일 `totalAmount`·`optionSummary` | 회원 주문은 견적의 `quoteId`를 보내 확정한다. 영수증의 `items[].selectedOptions[]`, 수량, 정가·판매가는 결제 시점에 저장한 값을 사용한다. |
 | 직원 FE의 `/api/staff/orders`와 현재 Spring 주문 목록 | FE는 `/api/manager/orders`를 호출한다. BE는 현재 목록을 `KitchenBoard`로 변환하고 조리에 필요한 옵션을 함께 반환한다. |
 | FE 결제 코드 `CARD, CASH, MOBILE` | 화면 선택지를 `DEBIT_CARD, CREDIT_CARD, MOBILE_PAY`로 맞춘다. 간편결제이면 제공자를 추가한다. |
 

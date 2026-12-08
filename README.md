@@ -100,6 +100,8 @@ type BaseResponse<T> =
 
 기존 MySQL에서 회원 장바구니를 사용하려면 Spring 기동 전에 [회원 장바구니 마이그레이션](db/migrations/005_add_member_cart.sql)을 적용합니다. 신규 DB용 `db/init_full.sql`에도 장바구니 테이블 세 개가 포함되어 있습니다. 고객 앱은 로그인 시 `GET /app/users/cart`로 복원하고, 옵션·수량을 바꿀 때 `PUT /app/users/cart`로 저장합니다. 금액 확인 화면은 `POST /app/orders/quote`가 반환한 정가와 판매가를 표시합니다.
 
+회원 주문·모의 결제를 사용하려면 기존 MySQL에 [주문·결제 마이그레이션](db/migrations/006_add_member_checkout.sql)까지 순서대로 적용합니다. 신규 DB는 `db/init_full.sql`에 포함되어 있습니다. 로그인한 고객이 금액 확인 화면에서 결제를 승인하면 `POST /app/users/orders`가 견적을 다시 확인하고 해당 장바구니를 비웁니다. 영수증 화면은 `GET /app/users/orders/{orderId}/receipt`로 결제 당시 상품·옵션·수량과 정가·판매가를 읽습니다. 모의 결제가 거절되면 같은 장바구니로 다시 시도할 수 있습니다.
+
 ## 팀 RDS에 연결
 
 이미 운영 중인 팀 RDS를 사용하면 4단계부터 진행합니다.
