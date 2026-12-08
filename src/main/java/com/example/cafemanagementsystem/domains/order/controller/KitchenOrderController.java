@@ -6,10 +6,18 @@ import com.example.cafemanagementsystem.domains.order.payload.KitchenBoard;
 import com.example.cafemanagementsystem.domains.order.payload.KitchenOrderState;
 import com.example.cafemanagementsystem.domains.order.service.KitchenBoardService;
 import com.example.cafemanagementsystem.domains.order.service.KitchenOrderService;
+import com.example.cafemanagementsystem.domains.order.service.OrderStreams;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.UUID;
 
 @RestController
@@ -19,6 +27,17 @@ import java.util.UUID;
 public class KitchenOrderController {
     private final KitchenBoardService board;
     private final KitchenOrderService orders;
+    private final OrderStreams streams;
+
+    @GetMapping("/{id}")
+    public BaseResponse<KitchenBoard.Detail> detail(@PathVariable UUID id) {
+        return BaseResponse.success(board.detail(id));
+    }
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> stream(@AuthenticationPrincipal Account account, HttpSession session) throws IOException {
+        return streams.open(account, null, session);
+    }
 
     @GetMapping
     public BaseResponse<KitchenBoard> list(@RequestParam(required = false) KitchenStatus status,

@@ -11,14 +11,19 @@ import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.Or
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderState;
 import com.example.cafemanagementsystem.domains.order.service.MemberCheckoutService;
 import com.example.cafemanagementsystem.domains.order.service.MemberOrderService;
+import com.example.cafemanagementsystem.domains.order.service.OrderStreams;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.UUID;
 
 import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus.INVALID_CHECKOUT_REQUEST;
@@ -31,6 +36,20 @@ import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus
 public class MemberOrderController {
     private final MemberCheckoutService checkout;
     private final MemberOrderService orders;
+    private final OrderStreams streams;
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> historyStream(@AuthenticationPrincipal Account account, HttpSession session) throws IOException {
+        return streams.open(account, null, session);
+    }
+
+    @GetMapping(value = "/{orderId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> stream(@AuthenticationPrincipal Account account, @PathVariable String orderId,
+                                             HttpSession session) throws IOException {
+        UUID id = parseId(orderId);
+        orders.status(UUID.fromString(account.id()), id);
+        return streams.open(account, id, session);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

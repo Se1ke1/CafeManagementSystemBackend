@@ -3,9 +3,11 @@ package com.example.cafemanagementsystem.domains.order.service;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.domains.order.entity.KitchenStatus;
 import com.example.cafemanagementsystem.domains.order.payload.KitchenOrderState;
+import com.example.cafemanagementsystem.domains.order.payload.OrderChanged;
 import com.example.cafemanagementsystem.domains.order.repository.OrderRepository;
 import com.example.cafemanagementsystem.domains.order.repository.CheckoutStore;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,7 @@ import static com.example.cafemanagementsystem.domains.order.entity.KitchenStatu
 public class KitchenOrderService {
     private final OrderRepository orders;
     private final CheckoutStore checkout;
+    private final ApplicationEventPublisher events;
 
     public KitchenOrderState advance(UUID id, KitchenOrderState.Advance request) {
         if (request.status() == null) throw new BaseException(INVALID_KITCHEN_REQUEST);
@@ -52,6 +55,7 @@ public class KitchenOrderService {
             throw new BaseException(current.getVersion() == version ? INVALID_STATUS_TRANSITION : VERSION_CONFLICT);
         }
         if (next == CANCELLED) checkout.refund(id, updatedAt);
+        events.publishEvent(new OrderChanged.ForOwner(current.getOwnerId(), id, next, current.getVersion(), updatedAt.toInstant()));
         return new KitchenOrderState(id, current.getStatus(), current.getVersion(), current.getUpdatedAt().toInstant());
     }
 }

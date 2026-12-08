@@ -8,10 +8,12 @@ import com.example.cafemanagementsystem.domains.cart.service.MemberCartService;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.MockResult;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
+import com.example.cafemanagementsystem.domains.order.payload.OrderChanged;
 import com.example.cafemanagementsystem.domains.order.repository.CheckoutStore;
 import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -35,6 +37,7 @@ public class MemberCheckoutService {
     private final SessionQuoteStore quotes;
     private final CheckoutStore orders;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
 
     /** An empty result records a declined payment attempt and commits it for idempotent retries. */
     @Transactional
@@ -70,6 +73,7 @@ public class MemberCheckoutService {
         if (snapshot.cartVersion() != null) {
             carts.replace(member, new CartReplace(snapshot.cartVersion(), List.of()));
         }
+        events.publishEvent(new OrderChanged.ForOwner(member, approved.id(), approved.status(), approved.version(), approved.updatedAt()));
         return Optional.of(approved);
     }
 

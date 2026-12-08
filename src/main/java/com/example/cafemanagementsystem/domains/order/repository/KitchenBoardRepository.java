@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface KitchenBoardRepository extends Repository<Order, UUID> {
@@ -20,6 +21,13 @@ public interface KitchenBoardRepository extends Repository<Order, UUID> {
         Date getCreatedAt();
         long getTotalSellAmount();
     }
+
+    @Query("""
+            select o.id as id, o.kitchenStatus as status, o.kitchenVersion as version,
+                   o.createdAt as createdAt, o.sellPrice as totalSellAmount
+            from Order o where o.state = true and o.id = :id
+            """)
+    Optional<Header> findHeader(UUID id);
 
     @Query("""
             select o.id as id, o.kitchenStatus as status, o.kitchenVersion as version,

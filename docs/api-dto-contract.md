@@ -12,9 +12,9 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·견적·주문 생성·모의 결제·이력·상태·취소·상세·영수증, 직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·견적·주문 생성·모의 결제·이력·상태·취소·상세·영수증, 직원 계정 쓰기·주방 보드·주문 상세·상태 변경, 회원·직원 주문 SSE |
 | `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
-| `proposed` | 새로 구현할 HTTP 계약이다. | 주문 상태 SSE 구독, 키오스크 주문·영수증, 이미지 업로드, 운영 설정 |
+| `proposed` | 새로 구현할 HTTP 계약이다. | 키오스크 주문·영수증·상태 SSE, 메뉴 SSE, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
 
@@ -109,6 +109,7 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 | --- | --- | --- |
 | `POST /{channel}/orders` | `CreateOrder`, 헤더 `Idempotency-Key` | 201 `OrderDetail`. 주문 UUID·호출번호·결제 결과를 한 번에 받는다. |
 | `GET /users/orders?cursor=…&limit=…` | 본문 없음 | `OrderHistory {items:OrderSummary[],nextCursor}`, 본인 주문을 최신순으로 조회한다. |
+| `GET /users/orders/stream` | 회원 세션 | 본인의 모든 주문에 대한 `OrderChanged` 이벤트. 주문이 없는 회원도 신규 주문부터 받을 수 있다. |
 | `GET /{channel}/orders/{orderId}` | 본문 없음 | `OrderDetail`, 결제 시점의 품목과 결제 정보 |
 | `GET /{channel}/orders/{orderId}/status` | 본문 없음 | `OrderState {orderId,orderNo,status,version,updatedAt,message}` |
 | `GET /{channel}/orders/{orderId}/receipt` | 본문 없음 | `OrderReceipt {receiptId,issuedAt,order:OrderDetail}` |
@@ -159,7 +160,7 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 | 경로 | 입력 | 출력 |
 | --- | --- | --- |
 | `GET /manager/orders` | 선택 쿼리 `status, cursor, limit` | `KitchenBoard {items:KitchenTicket[],nextCursor}`. 접수·제조 중·수령 대기 주문을 오래된 순서로 반환한다. 티켓에는 주문 UUID, 상태, 버전, 생성 시각, 판매 총액 및 메뉴명·수량·선택지가 들어간다. |
-| `GET /manager/orders/{orderId}` | 주문 UUID | `OrderDetail` |
+| `GET /manager/orders/{orderId}` | 주문 UUID | 회원 주문은 결제 시점의 `OrderDetail`, 결제 기록이 없는 기존 주문은 메뉴·옵션·수량이 담긴 `KitchenTicket`. |
 | `PATCH /manager/orders/{orderId}/status` | `ChangeOrderStatus {expectedVersion,status}` | `KitchenOrderState {orderId,status,version,updatedAt}` |
 | `POST /manager/orders/{orderId}/cancel` | `CancelOrder {expectedVersion,reason?}` | `KitchenOrderState`. 접수 단계에서 취소하고 전달한 사유를 저장한다. |
 | `GET /manager/orders/stream` | 직원 또는 관리자 세션 | 주방 주문의 `OrderChanged` 이벤트 |
@@ -176,9 +177,9 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 | SSE 주소 | 이벤트 이름 | JSON `data`와 FE 동작 |
 | --- | --- | --- |
 | `/menu/stream` | `changed` | `CatalogChanged {scope,id,occurredAt}`. `scope`는 `MENU` 또는 `CATEGORY`. 해당 목록·상세·인기 메뉴를 다시 읽고, 카테고리 변경이면 카테고리 목록도 갱신한다. 순서 변경은 대상 카테고리 ID로 알린다. |
-| 주문별 `/stream`, `/manager/orders/stream` | `order-changed` | `OrderChanged {orderId,orderNo,status,version,occurredAt}`. 생성·상태 변경·취소가 확정되면 해당 화면이 목록 또는 단건을 다시 읽는다. 이미 반영한 버전은 건너뛴다. |
+| `/users/orders/stream`, 주문별 `/stream`, `/manager/orders/stream` | `order-changed` | `OrderChanged {orderId,orderNo,status,version,occurredAt}`. 회원 이력은 본인의 모든 주문, 회원 영수증은 해당 주문, 직원 보드는 전체 주문의 변경을 구독한다. 변경은 트랜잭션 커밋 이후에 전달한다. |
 
-SSE의 미디어 타입은 `text/event-stream`이다. 연결 후 각 프레임의 `data`는 이벤트 DTO 자체다. 최초 진입과 재연결 시 조회 API로 최신 상태를 읽고, 연결이 끊긴 동안 기존 화면의 약 5초 주기 조회를 사용할 수 있다. 메뉴 변경 프레임의 예는 다음과 같다.
+주문 이벤트는 단일 Spring 인스턴스에 연결된 구독자에게 전달한다. 미디어 타입은 `text/event-stream`이고, 이벤트 프레임의 `data`에는 DTO가 들어간다. 최초 진입과 재연결 시 조회 API로 최신 상태를 읽는다. 연결이 끊긴 동안에는 약 5초 간격으로 조회한다. 메뉴 변경 이벤트의 제안 예시는 다음과 같다.
 
 ```text
 event: changed

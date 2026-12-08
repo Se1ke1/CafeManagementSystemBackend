@@ -90,6 +90,13 @@ public class CheckoutStore {
         return approvedOrder(owner, orderId).map(order -> order.detail(false));
     }
 
+    public Optional<OrderDetail> kitchenDetail(UUID orderId) {
+        return entities.createQuery("""
+                select a from CheckoutAttempt a join fetch a.order o where o.id = :order and o.state = true
+                """, CheckoutAttempt.class).setParameter("order", orderId).getResultList().stream()
+                .findFirst().map(attempt -> attempt.detail(false));
+    }
+
     public Optional<OrderReceipt> receipt(UUID owner, UUID orderId) {
         return approvedOrder(owner, orderId).map(CheckoutAttempt::receipt);
     }

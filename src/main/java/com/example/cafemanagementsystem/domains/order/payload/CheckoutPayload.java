@@ -86,7 +86,7 @@ public final class CheckoutPayload {
 
     public record OrderDetail(UUID id, String orderNo, OrderType orderType, KitchenStatus status, long version,
                               Instant createdAt, Instant updatedAt, List<PricedLine> items, long totalBaseAmount,
-                              long totalSellAmount, PaymentView payment, NotificationChannel notificationChannel) {}
+                              long totalSellAmount, PaymentView payment, NotificationChannel notificationChannel) implements KitchenBoard.Detail {}
 
     public record OrderReceipt(UUID receiptId, Instant issuedAt, OrderDetail order) {}
 

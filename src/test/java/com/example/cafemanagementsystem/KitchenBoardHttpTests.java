@@ -62,6 +62,11 @@ class KitchenBoardHttpTests {
                 .andExpect(jsonPath("$.data.items[0].items[0].quantity").value(2))
                 .andExpect(jsonPath("$.data.items[0].items[0].optionSummary").value(containsString("Oat")))
                 .andExpect(jsonPath("$.data.nextCursor").value(nullValue()));
+        mvc.perform(get(BOARD + "/" + id).session(employee)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].menuName").value("Cold brew"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.items[0].optionSummary").value(containsString("Oat")))
+                .andExpect(jsonPath("$.data.payment").doesNotExist());
     }
 
     @Test

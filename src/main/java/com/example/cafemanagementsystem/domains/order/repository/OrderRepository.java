@@ -26,11 +26,15 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
         Date getUpdatedAt();
     }
 
+    interface KitchenProgress extends Progress {
+        UUID getOwnerId();
+    }
+
     @Query("""
-            select o.kitchenStatus as status, o.kitchenVersion as version, o.updatedAt as updatedAt
-            from Order o where o.id = :id and o.state = true
+            select o.kitchenStatus as status, o.kitchenVersion as version, o.updatedAt as updatedAt, a.owner.id as ownerId
+            from Order o left join CheckoutAttempt a on a.order = o where o.id = :id and o.state = true
             """)
-    Optional<Progress> findProgress(UUID id);
+    Optional<KitchenProgress> findProgress(UUID id);
 
     @Query("""
             select o.kitchenStatus as status, o.kitchenVersion as version,

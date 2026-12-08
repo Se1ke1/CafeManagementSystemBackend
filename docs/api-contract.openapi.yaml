@@ -921,6 +921,28 @@ paths:
           $ref: '#/components/responses/OrderHistorySuccess'
         default:
           $ref: '#/components/responses/Failure'
+  /users/orders/stream:
+    get:
+      tags:
+        - 주문
+      operationId: watchCustomerOrders
+      summary: 로그인한 회원의 신규 주문 및 상태 변경 알림
+      x-implementation: current
+      x-access: USER
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: 본인의 주문이 생성되거나 상태가 변경된 뒤 이벤트를 전달한다.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-event-name: order-changed
+              x-event-data:
+                $ref: '#/components/schemas/OrderChanged'
+        default:
+          $ref: '#/components/responses/Failure'
   /users/orders/{orderId}:
     get:
       tags:
@@ -1032,7 +1054,7 @@ paths:
         - 주문
       operationId: watchCustomerOrder
       summary: 주문 상태 변경 구독
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -1292,7 +1314,7 @@ paths:
         - 주방
       operationId: getKitchenOrder
       summary: 주방 주문 상세
-      x-implementation: proposed
+      x-implementation: current
       x-access: EMPLOYEE 또는 ADMIN
       security:
         - SessionCookie: []
@@ -1305,7 +1327,7 @@ paths:
           description: 리소스의 내부 UUID
       responses:
         '200':
-          $ref: '#/components/responses/OrderDetailSuccess'
+          $ref: '#/components/responses/KitchenOrderDetailSuccess'
         '404':
           $ref: '#/components/responses/Failure'
         default:
@@ -1382,7 +1404,7 @@ paths:
         - 주방
       operationId: watchKitchen
       summary: 신규 주문 및 상태 변경 알림
-      x-implementation: proposed
+      x-implementation: current
       x-access: EMPLOYEE 또는 ADMIN
       security:
         - SessionCookie: []
@@ -3658,6 +3680,24 @@ components:
                 const: true
               data:
                 $ref: '#/components/schemas/OrderHistory'
+              error:
+                type: 'null'
+            additionalProperties: false
+    KitchenOrderDetailSuccess:
+      description: 회원 주문은 결제 시점의 상세를 반환한다. 결제 기록이 없는 기존 주방 주문은 저장된 티켓을 반환한다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data, error]
+            properties:
+              success:
+                type: boolean
+                const: true
+              data:
+                oneOf:
+                  - $ref: '#/components/schemas/OrderDetail'
+                  - $ref: '#/components/schemas/KitchenTicket'
               error:
                 type: 'null'
             additionalProperties: false
