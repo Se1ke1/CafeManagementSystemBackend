@@ -9,8 +9,9 @@ import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.Or
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderHistory;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderState;
-import com.example.cafemanagementsystem.domains.order.service.MemberCheckoutService;
-import com.example.cafemanagementsystem.domains.order.service.MemberOrderService;
+import com.example.cafemanagementsystem.domains.order.service.CheckoutOwner;
+import com.example.cafemanagementsystem.domains.order.service.CustomerCheckoutService;
+import com.example.cafemanagementsystem.domains.order.service.CustomerOrderService;
 import com.example.cafemanagementsystem.domains.order.service.OrderStreams;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
 import jakarta.servlet.http.HttpSession;
@@ -30,62 +31,71 @@ import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus
 import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus.PAYMENT_DECLINED;
 
 @RestController
-@RequestMapping("/app/users/orders")
-@PreAuthorize("hasRole('USER')")
+@RequestMapping("/app")
+@PreAuthorize("hasAnyRole('GUEST', 'USER')")
 @RequiredArgsConstructor
-public class MemberOrderController {
-    private final MemberCheckoutService checkout;
-    private final MemberOrderService orders;
+public class CustomerOrderController {
+    private final CustomerCheckoutService checkout;
+    private final CustomerOrderService orders;
     private final OrderStreams streams;
 
-    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = "/users/orders/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PreAuthorize("hasRole('USER')")
     public ResponseEntity<SseEmitter> historyStream(@AuthenticationPrincipal Account account, HttpSession session) throws IOException {
         return streams.open(account, null, session);
     }
 
-    @GetMapping(value = "/{orderId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = {"/users/orders/{orderId}/stream", "/kiosk/orders/{orderId}/stream"},
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<SseEmitter> stream(@AuthenticationPrincipal Account account, @PathVariable String orderId,
                                              HttpSession session) throws IOException {
         UUID id = parseId(orderId);
-        orders.status(UUID.fromString(account.id()), id);
+        orders.status(CheckoutOwner.from(account, session), id);
         return streams.open(account, id, session);
     }
 
-    @PostMapping
+    @PostMapping({"/users/orders", "/kiosk/orders"})
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<OrderDetail> create(@AuthenticationPrincipal Account account,
                                              @RequestHeader("Idempotency-Key") String key,
+                                             @RequestHeader(value = CheckoutOwner.EXPECTED_MEMBER_HEADER, required = false) String expectedMemberId,
                                              @RequestBody CreateOrder request, HttpSession session) {
-        var result = checkout.confirm(UUID.fromString(account.id()), parseId(key), request, session);
-        return BaseResponse.success(result.orElseThrow(() -> new BaseException(PAYMENT_DECLINED)));
+        UUID requestKey = parseId(key);
+        // Resolve the owner inside the lock: a handoff may have invalidated the waiting request's session.
+        synchronized (CheckoutOwner.sessionMutex(session)) {
+            var owner = CheckoutOwner.from(account, session, expectedMemberId);
+            var result = checkout.confirm(owner, requestKey, request, session);
+            return BaseResponse.success(result.orElseThrow(() -> new BaseException(PAYMENT_DECLINED)));
+        }
     }
 
-    @GetMapping
+    @GetMapping("/users/orders")
+    @PreAuthorize("hasRole('USER')")
     public BaseResponse<OrderHistory> history(@AuthenticationPrincipal Account account,
                                               @RequestParam(required = false) String cursor,
                                               @RequestParam(required = false) String limit) {
         return BaseResponse.success(orders.history(UUID.fromString(account.id()), cursor, limit));
     }
 
-    @GetMapping("/{orderId}")
-    public BaseResponse<OrderDetail> detail(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
-        return BaseResponse.success(orders.detail(UUID.fromString(account.id()), parseId(orderId)));
+    @GetMapping({"/users/orders/{orderId}", "/kiosk/orders/{orderId}"})
+    public BaseResponse<OrderDetail> detail(@AuthenticationPrincipal Account account, @PathVariable String orderId, HttpSession session) {
+        return BaseResponse.success(orders.detail(CheckoutOwner.from(account, session), parseId(orderId)));
     }
 
-    @GetMapping("/{orderId}/receipt")
-    public BaseResponse<OrderReceipt> receipt(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
-        return BaseResponse.success(orders.receipt(UUID.fromString(account.id()), parseId(orderId)));
+    @GetMapping({"/users/orders/{orderId}/receipt", "/kiosk/orders/{orderId}/receipt"})
+    public BaseResponse<OrderReceipt> receipt(@AuthenticationPrincipal Account account, @PathVariable String orderId, HttpSession session) {
+        return BaseResponse.success(orders.receipt(CheckoutOwner.from(account, session), parseId(orderId)));
     }
 
-    @GetMapping("/{orderId}/status")
-    public BaseResponse<OrderState> status(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
-        return BaseResponse.success(orders.status(UUID.fromString(account.id()), parseId(orderId)));
+    @GetMapping({"/users/orders/{orderId}/status", "/kiosk/orders/{orderId}/status"})
+    public BaseResponse<OrderState> status(@AuthenticationPrincipal Account account, @PathVariable String orderId, HttpSession session) {
+        return BaseResponse.success(orders.status(CheckoutOwner.from(account, session), parseId(orderId)));
     }
 
-    @PostMapping("/{orderId}/cancel")
+    @PostMapping({"/users/orders/{orderId}/cancel", "/kiosk/orders/{orderId}/cancel"})
     public BaseResponse<OrderState> cancel(@AuthenticationPrincipal Account account, @PathVariable String orderId,
-                                           @RequestBody CancelOrder request) {
-        return BaseResponse.success(orders.cancel(UUID.fromString(account.id()), parseId(orderId), request));
+                                           @RequestBody CancelOrder request, HttpSession session) {
+        return BaseResponse.success(orders.cancel(CheckoutOwner.from(account, session), parseId(orderId), request));
     }
 
     private static UUID parseId(String value) {

@@ -11,6 +11,7 @@ import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.Cr
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderSummary;
+import com.example.cafemanagementsystem.domains.order.service.CheckoutOwner;
 import com.example.cafemanagementsystem.domains.users.entity.User;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -31,24 +32,33 @@ public class CheckoutStore {
         public boolean declined() { return orderId == null; }
     }
 
-    public Optional<Attempt> findAttempt(UUID owner, UUID key) {
+    public Optional<Attempt> findAttempt(CheckoutOwner owner, UUID key) {
         return entities.createQuery("""
-                select a from CheckoutAttempt a where a.owner.id = :owner and a.requestKey = :key
-                """, CheckoutAttempt.class).setParameter("owner", owner).setParameter("key", key)
+                select a from CheckoutAttempt a
+                where (a.owner.id = :member or a.kioskSessionId = :guest) and a.requestKey = :key
+                """, CheckoutAttempt.class).setParameter("member", owner.memberId())
+                .setParameter("guest", owner.kioskSessionId()).setParameter("key", key)
                 .getResultList().stream().findFirst().map(a -> new Attempt(a.getDigest(), a.orderId()));
     }
 
-    public boolean isConsumed(UUID owner, UUID quoteId) {
+    public boolean isConsumed(CheckoutOwner owner, UUID quoteId) {
         return entities.createQuery("""
-                select count(a) from CheckoutAttempt a where a.owner.id = :owner and a.paidQuoteId = :quote
-                """, Long.class).setParameter("owner", owner).setParameter("quote", quoteId).getSingleResult() != 0;
+                select count(a) from CheckoutAttempt a
+                where (a.owner.id = :member or a.kioskSessionId = :guest) and a.paidQuoteId = :quote
+                """, Long.class).setParameter("member", owner.memberId()).setParameter("guest", owner.kioskSessionId())
+                .setParameter("quote", quoteId).getSingleResult() != 0;
     }
 
-    public void decline(UUID owner, UUID key, String digest) {
-        entities.persist(new CheckoutAttempt(entities.getReference(User.class, owner), key, digest));
+    private CheckoutAttempt newAttempt(CheckoutOwner owner, UUID key, String digest) {
+        User member = owner.memberId() == null ? null : entities.getReference(User.class, owner.memberId());
+        return new CheckoutAttempt(member, owner.kioskSessionId(), key, digest);
     }
 
-    public OrderDetail approve(UUID owner, UUID key, String digest, CreateOrder request, PriceQuote quote) {
+    public void decline(CheckoutOwner owner, UUID key, String digest) {
+        entities.persist(newAttempt(owner, key, digest));
+    }
+
+    public OrderDetail approve(CheckoutOwner owner, UUID key, String digest, CreateOrder request, PriceQuote quote) {
         List<OrderItem> items = new ArrayList<>();
         var order = Order.builder().orderItems(items).basePrice(quote.totalBaseAmount())
                 .sellPrice(quote.totalSellAmount()).build();
@@ -68,25 +78,26 @@ public class CheckoutStore {
             }
         }
         entities.persist(order);
-        var attempt = new CheckoutAttempt(entities.getReference(User.class, owner), key, digest);
+        var attempt = newAttempt(owner, key, digest);
         attempt.approve(order, request);
         entities.persist(attempt);
         return attempt.detail(true);
     }
 
-    private Optional<CheckoutAttempt> approvedOrder(UUID owner, UUID orderId) {
+    private Optional<CheckoutAttempt> approvedOrder(CheckoutOwner owner, UUID orderId) {
         return entities.createQuery("""
                 select a from CheckoutAttempt a join fetch a.order o
-                where a.owner.id = :owner and o.id = :order and o.state = true
-                """, CheckoutAttempt.class).setParameter("owner", owner).setParameter("order", orderId)
+                where (a.owner.id = :member or a.kioskSessionId = :guest) and o.id = :order and o.state = true
+                """, CheckoutAttempt.class).setParameter("member", owner.memberId())
+                .setParameter("guest", owner.kioskSessionId()).setParameter("order", orderId)
                 .getResultList().stream().findFirst();
     }
 
-    public OrderDetail original(UUID owner, UUID orderId) {
+    public OrderDetail original(CheckoutOwner owner, UUID orderId) {
         return approvedOrder(owner, orderId).orElseThrow().detail(true);
     }
 
-    public Optional<OrderDetail> detail(UUID owner, UUID orderId) {
+    public Optional<OrderDetail> detail(CheckoutOwner owner, UUID orderId) {
         return approvedOrder(owner, orderId).map(order -> order.detail(false));
     }
 
@@ -97,7 +108,7 @@ public class CheckoutStore {
                 .findFirst().map(attempt -> attempt.detail(false));
     }
 
-    public Optional<OrderReceipt> receipt(UUID owner, UUID orderId) {
+    public Optional<OrderReceipt> receipt(CheckoutOwner owner, UUID orderId) {
         return approvedOrder(owner, orderId).map(CheckoutAttempt::receipt);
     }
 

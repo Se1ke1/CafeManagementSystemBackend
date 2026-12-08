@@ -22,7 +22,7 @@ import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class MemberOrderService {
+public class CustomerOrderService {
     private final CheckoutStore checkout;
     private final OrderRepository orders;
     private final KitchenOrderService kitchen;
@@ -44,27 +44,28 @@ public class MemberOrderService {
         return new OrderHistory(rows.subList(0, size), OrderCursor.encode(last.createdAt(), last.id()));
     }
 
-    public OrderDetail detail(UUID member, UUID orderId) {
-        return checkout.detail(member, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
+    public OrderDetail detail(CheckoutOwner owner, UUID orderId) {
+        return checkout.detail(owner, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
     }
 
-    public OrderReceipt receipt(UUID member, UUID orderId) {
-        return checkout.receipt(member, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
+    public OrderReceipt receipt(CheckoutOwner owner, UUID orderId) {
+        return checkout.receipt(owner, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
     }
 
-    public OrderState status(UUID member, UUID orderId) {
-        var state = ownedProgress(member, orderId);
+    public OrderState status(CheckoutOwner owner, UUID orderId) {
+        var state = ownedProgress(owner, orderId);
         return OrderState.from(orderId, state.getStatus(), state.getVersion(), state.getUpdatedAt().toInstant());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public OrderState cancel(UUID member, UUID orderId, CancelOrder request) {
-        ownedProgress(member, orderId);
+    public OrderState cancel(CheckoutOwner owner, UUID orderId, CancelOrder request) {
+        ownedProgress(owner, orderId);
         kitchen.cancel(orderId, new KitchenOrderState.Cancel(request.expectedVersion(), request.reason()));
-        return status(member, orderId);
+        return status(owner, orderId);
     }
 
-    private OrderRepository.Progress ownedProgress(UUID member, UUID orderId) {
-        return orders.findMemberProgress(member, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
+    private OrderRepository.Progress ownedProgress(CheckoutOwner owner, UUID orderId) {
+        return orders.findCustomerProgress(owner.memberId(), owner.kioskSessionId(), orderId)
+                .orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
     }
 }

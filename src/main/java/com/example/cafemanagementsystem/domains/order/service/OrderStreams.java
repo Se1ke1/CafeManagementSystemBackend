@@ -28,16 +28,27 @@ public class OrderStreams {
     private final UserRepository users;
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
 
-    private record Subscription(UUID accountId, Role role, UUID orderId, HttpSession session, SseEmitter emitter) {
+    private record Subscription(UUID subscriberId, Role role, UUID orderId, HttpSession session, SseEmitter emitter) {
         boolean accepts(OrderChanged.ForOwner event) {
-            return role != Role.USER || (accountId.equals(event.ownerId())
-                    && (orderId == null || orderId.equals(event.change().orderId())));
+            return switch (role) {
+                case GUEST -> orderId != null && orderId.equals(event.change().orderId());
+                case USER -> subscriberId.equals(event.ownerId()) && (orderId == null || orderId.equals(event.change().orderId()));
+                case EMPLOYEE, ADMIN -> true;
+            };
+        }
+
+        boolean stillAuthorized(UserRepository users) {
+            if (role == Role.GUEST) return CheckoutOwner.isCurrentGuest(subscriberId, session);
+            return subscriberId.toString().equals(session.getAttribute(AccountAuthenticationFilter.ACCOUNT_ID))
+                    && users.existsByIdAndStateTrueAndRole(subscriberId, role);
         }
     }
 
     public ResponseEntity<SseEmitter> open(Account account, UUID orderId, HttpSession session) throws IOException {
         var emitter = new SseEmitter(300_000L);
-        var subscriber = new Subscription(UUID.fromString(account.id()), account.role(), orderId, session, emitter);
+        UUID subscriberId = account.role() == Role.GUEST
+                ? CheckoutOwner.from(account, session).kioskSessionId() : UUID.fromString(account.id());
+        var subscriber = new Subscription(subscriberId, account.role(), orderId, session, emitter);
         Runnable remove = () -> subscriptions.remove(subscriber);
         emitter.onCompletion(remove);
         emitter.onError(error -> remove.run());
@@ -66,8 +77,7 @@ public class OrderStreams {
     private void send(Subscription subscriber, SseEmitter.SseEventBuilder message) {
         try {
             // An established connection can outlive a logout or an account's active role.
-            if (!subscriber.accountId().toString().equals(subscriber.session().getAttribute(AccountAuthenticationFilter.ACCOUNT_ID))
-                    || !users.existsByIdAndStateTrueAndRole(subscriber.accountId(), subscriber.role())) {
+            if (!subscriber.stillAuthorized(users)) {
                 close(subscriber);
                 return;
             }

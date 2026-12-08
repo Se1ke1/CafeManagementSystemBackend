@@ -1,16 +1,17 @@
 # 카페 관리 시스템 서버
 
-고객용 주문 화면과 직원용 관리 화면이 하나의 Spring Boot 서버를 사용합니다. 팀 개발 데이터는 AWS RDS for MySQL에 저장합니다. 계정 발급 전에도 로컬 프로필로 두 화면과 API 연결을 확인할 수 있습니다.
+고객용 주문 화면, 매장 키오스크, 직원용 관리 화면이 하나의 Spring Boot 서버를 사용합니다. 팀 개발 데이터는 AWS RDS for MySQL에 저장합니다. 로컬 프로필로도 세 앱의 API 연결을 확인할 수 있습니다.
 
 | 구성 | 개발 주소 | 역할 |
 | --- | --- | --- |
 | 고객용 Next.js · `userapp` | http://localhost:3000 | 고객 주문 화면 |
 | 직원용 Next.js · `staffapp` | http://localhost:3001 | 직원 관리 화면 |
-| Spring Boot · Java 17 | http://localhost:18080 | 두 앱의 API와 JPA 저장소 |
+| 키오스크 Next.js · `my-app` | http://127.0.0.1:3002 | 매장 회원·비회원 주문 및 영수증 |
+| Spring Boot · Java 17 | http://localhost:18080 | 세 앱의 API와 JPA 저장소 |
 
 고객·키오스크·직원 화면을 구현할 때는 [BE·FE 인터페이스 DTO 설계서](docs/api-dto-contract.md)와 [OpenAPI 명세](docs/api-contract.openapi.yaml)를 함께 사용합니다. 각 API의 현재 구현 여부도 명세에 표시했습니다.
 
-## 로컬에서 세 서비스 실행
+## 로컬 실행
 
 1. JDK 17을 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정합니다. 기본 프로필은 `rds`입니다. 처음 실행한다면 아래 [팀 RDS 연결](#팀-rds에-연결) 절에서 서버 저장소 루트의 `.env`와 인증서를 준비한 뒤 같은 디렉터리에서 실행합니다. macOS와 Linux에서는 `./gradlew bootRun`을 사용합니다.
 
@@ -18,7 +19,7 @@
    .\gradlew.bat bootRun
    ```
 
-2. Node.js 24 LTS와 npm을 준비합니다. 별도 프론트 저장소의 `userapp`과 `staffapp`에서 터미널을 하나씩 열고 아래 명령을 각각 실행합니다.
+2. Node.js 24 LTS와 npm을 준비합니다. 별도 프론트 저장소의 `userapp`, `staffapp`, `my-app`에서 사용할 앱마다 터미널을 열고 아래 명령을 실행합니다.
 
    ```powershell
    npm ci
@@ -103,6 +104,14 @@ type BaseResponse<T> =
 회원 주문·모의 결제를 사용하려면 기존 MySQL에 [주문·결제 마이그레이션](db/migrations/006_add_member_checkout.sql)까지 순서대로 적용합니다. 신규 DB는 `db/init_full.sql`에 포함되어 있습니다. 로그인한 고객이 금액 확인 화면에서 결제를 승인하면 `POST /app/users/orders`가 견적을 다시 확인하고 해당 장바구니를 비웁니다. 영수증 화면은 `GET /app/users/orders/{orderId}/receipt`로 결제 당시 상품·옵션·수량과 정가·판매가를 읽습니다. 모의 결제가 거절되면 같은 장바구니로 다시 시도할 수 있습니다.
 
 회원은 재로그인 후 **내 주문**에서 이전 주문을 최신순으로 보고 영수증을 다시 열 수 있습니다. 접수 상태의 주문에서 **주문 취소 → 취소 확정**을 누르면 모의 결제 전액이 환불됩니다. 영수증은 원래 금액과 품목을 보존하고 환불 금액과 시각을 표시합니다. 직원이 먼저 제조를 시작했다면 최신 주문 상태를 표시합니다.
+
+## 키오스크 회원·비회원 주문
+
+Spring과 `my-app`에 같은 서버 전용 `CAFE_KIOSK_KEY`를 설정합니다. Spring의 `rds` 프로필은 서버의 `.env`에서, 키오스크는 `my-app/.env.local`에서 이 값을 읽습니다. H2에서도 같은 파일을 사용하려면 로컬 실행 인자에 `--spring.config.import=optional:file:./.env[.properties]`를 추가합니다.
+
+기존 MySQL에는 006 다음에 [007_add_kiosk_checkout.sql](db/migrations/007_add_kiosk_checkout.sql)을 적용합니다. 비회원 주문은 단말의 현재 손님 세션에 귀속됩니다. 직원이 제조·수령을 처리하면 단말에 열려 있는 주문 화면과 영수증이 SSE로 갱신됩니다. **처음으로**를 누르면 해당 손님 세션이 종료됩니다.
+
+회원은 언어를 선택한 뒤 **회원 로그인**에서 기존 고객 계정으로 로그인합니다. 현장에서 결제한 주문은 직원 주문 보드와 같은 회원의 userapp **내 주문**에 표시됩니다. 단말 세션을 종료한 후에도 회원은 userapp에서 해당 영수증을 다시 열 수 있습니다.
 
 ## 팀 RDS에 연결
 

@@ -24,13 +24,14 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.UUID;
 
 import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus.*;
 
 @Service
 @RequiredArgsConstructor
-public class MemberCheckoutService {
+public class CustomerCheckoutService {
     private final UserRepository users;
     private final MemberCartService carts;
     private final CatalogPricingService pricing;
@@ -41,19 +42,22 @@ public class MemberCheckoutService {
 
     /** An empty result records a declined payment attempt and commits it for idempotent retries. */
     @Transactional
-    public Optional<OrderDetail> confirm(UUID member, UUID key, CreateOrder request, HttpSession session) {
-        // Serialize payment attempts and cart edits on the same existing account, including first orders.
-        users.lockActiveById(member).orElseThrow(() -> new BaseException(INVALID_CREDENTIALS));
+    public Optional<OrderDetail> confirm(CheckoutOwner owner, UUID key, CreateOrder request, HttpSession session) {
+        UUID member = owner.memberId();
+        if (member != null) {
+            // Cart edits and payments share the account lock, including requests from another device.
+            users.lockActiveById(member).orElseThrow(() -> new BaseException(INVALID_CREDENTIALS));
+        }
         String digest = fingerprint(request);
-        var previous = orders.findAttempt(member, key);
+        var previous = orders.findAttempt(owner, key);
         if (previous.isPresent()) {
             var attempt = previous.get();
             if (!digest.equals(attempt.digest())) throw new BaseException(IDEMPOTENCY_CONFLICT);
-            return attempt.declined() ? Optional.empty() : Optional.of(orders.original(member, attempt.orderId()));
+            return attempt.declined() ? Optional.empty() : Optional.of(orders.original(owner, attempt.orderId()));
         }
-        if (orders.isConsumed(member, request.quoteId())) throw new BaseException(QUOTE_CONSUMED);
+        if (orders.isConsumed(owner, request.quoteId())) throw new BaseException(QUOTE_CONSUMED);
         var snapshot = quotes.findActive(session, request.quoteId())
-                .filter(found -> member.equals(found.memberId()))
+                .filter(found -> Objects.equals(member, found.memberId()))
                 .orElseThrow(() -> new BaseException(QUOTE_EXPIRED));
         if (snapshot.cartVersion() != null) {
             carts.requireMatchingCart(member, snapshot.cartVersion(), snapshot.selections());
@@ -66,10 +70,10 @@ public class MemberCheckoutService {
         }
         if (quotes.findActive(session, quote.quoteId()).isEmpty()) throw new BaseException(QUOTE_EXPIRED);
         if (request.mockResult() == MockResult.DECLINED) {
-            orders.decline(member, key, digest);
+            orders.decline(owner, key, digest);
             return Optional.empty();
         }
-        var approved = orders.approve(member, key, digest, request, quote);
+        var approved = orders.approve(owner, key, digest, request, quote);
         if (snapshot.cartVersion() != null) {
             carts.replace(member, new CartReplace(snapshot.cartVersion(), List.of()));
         }

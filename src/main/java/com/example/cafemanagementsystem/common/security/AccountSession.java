@@ -10,6 +10,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.web.util.WebUtils;
 
 import java.util.List;
 
@@ -18,12 +19,22 @@ public class AccountSession {
     private final RequestAttributeSecurityContextRepository contexts;
 
     public Account start(User user, HttpServletRequest request, HttpServletResponse response) {
-        HttpSession previous = request.getSession(false);
-        if (previous != null) {
-            previous.invalidate();
-        }
+        end(request);
         request.getSession(true).setAttribute(AccountAuthenticationFilter.ACCOUNT_ID, user.getId().toString());
         return authenticateRequest(user, request, response);
+    }
+
+    public void end(HttpServletRequest request) {
+        HttpSession previous = request.getSession(false);
+        if (previous == null) return;
+        try {
+            // Hand off the terminal only after any payment already holding this visit's mutex commits.
+            synchronized (WebUtils.getSessionMutex(previous)) {
+                previous.invalidate();
+            }
+        } catch (IllegalStateException alreadyEnded) {
+            // A simultaneous logout can already have invalidated this same session.
+        }
     }
 
     Account authenticateRequest(User user, HttpServletRequest request, HttpServletResponse response) {

@@ -12,9 +12,9 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·견적·주문 생성·모의 결제·이력·상태·취소·상세·영수증, 직원 계정 쓰기·주방 보드·주문 상세·상태 변경, 회원·직원 주문 SSE |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·이력, 회원·키오스크 견적·주문 생성·모의 결제·상태·취소·상세·영수증, 직원 계정 쓰기·주방 보드·주문 상세·상태 변경, 회원·키오스크·직원 주문 SSE |
 | `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
-| `proposed` | 새로 구현할 HTTP 계약이다. | 키오스크 주문·영수증·상태 SSE, 메뉴 SSE, 이미지 업로드, 운영 설정 |
+| `proposed` | 새로 구현할 HTTP 계약이다. | 메뉴 SSE, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
 
@@ -42,7 +42,7 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 - 첫 변경 요청 전에 `GET /csrf`로 `{headerName, parameterName, token}`을 받는다. 같은 세션 쿠키로 변경 요청을 보내며, `headerName`을 헤더 이름으로, `token`을 값으로 사용한다. 기본 이름은 `X-CSRF-TOKEN`이다. 로그인·로그아웃으로 세션이 바뀌면 토큰도 다시 받는다.
 - 공개 메뉴는 모든 역할이 본다. 웹·모바일 주문과 장바구니는 로그인한 `USER`만, 주방 업무는 `EMPLOYEE`와 `ADMIN`, 계정·상품·운영 관리는 `ADMIN`만 수행한다. 고객 화면의 비회원 주문 선택은 현장 키오스크에서 제공한다.
 - 현장 `/kiosk/orders` 및 하위 경로는 신뢰된 키오스크 게이트웨이가 Spring 요청에 `X-Kiosk-Key`를 넣고 현재 고객 세션을 전달한다. 브라우저 DTO에는 기기 키를 넣지 않는다. 웹의 일반 rewrite에는 키를 설정하지 않는다. 비회원은 현재 이용 세션이 만든 주문만 조회·취소·구독한다. 다음 손님에게 넘기기 전 세션을 종료하고 주문 상태를 비운다. 게스트 계정 레코드는 생성하지 않는다.
-- 공개 카테고리와 메뉴 목록·인기·상세는 세션 없이 조회할 수 있다. 공개 견적에는 현재 세션의 CSRF 토큰을 사용한다. 현장 주문 경로는 주문 생성 POST만 허용한다. 키오스크 상세·영수증·SSE는 구현할 때 접근 규칙도 함께 적용한다. [현재 Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
+- 공개 카테고리와 메뉴 목록·인기·상세는 세션 없이 조회할 수 있다. 공개 견적에는 현재 세션의 CSRF 토큰을 사용한다. 현장 주문의 생성·취소·상세·상태·영수증·SSE는 기기 키와 고객 세션을 확인한다. [Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
 
 ## 2. 가입·인증·계정 관리
 
@@ -104,6 +104,8 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 ## 5. 주문·모의 결제·영수증
 
 아래 표에서 `{channel}`에는 회원 웹·모바일의 `users` 또는 현장 전용 `kiosk`가 들어간다. 키오스크에서 로그인한 회원의 주문에는 회원 식별자도 연결해 웹 주문 이력에서 조회할 수 있게 한다. 비회원은 같은 현장 이용 세션 내에서 조회한다. 본인 소유가 아닌 단건 주문은 404를 반환한다.
+
+키오스크에서 기존 회원이 로그인하면 단말은 `GET /me`로 확인한 고객 UUID를 보관한다. 회원 견적과 현장 주문 생성에는 `X-Expected-Member-Id` 헤더를 붙인다. Spring은 현재 인증한 회원과 대조해 세션 만료나 계정 변경 시 `401 SESSION_ENDED`를 반환하고 주문을 중단한다. 주문 소유자는 Spring 인증 정보에서 결정한다. 키오스크는 직접 선택한 품목만 결제하므로 회원이 웹에 저장한 장바구니는 유지된다. 회원은 단말 이용을 끝낸 뒤에도 userapp의 **내 주문**에서 같은 주문과 영수증을 열 수 있다.
 
 | 경로 | 요청 | 성공 시 `data` |
 | --- | --- | --- |
@@ -177,7 +179,7 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 | SSE 주소 | 이벤트 이름 | JSON `data`와 FE 동작 |
 | --- | --- | --- |
 | `/menu/stream` | `changed` | `CatalogChanged {scope,id,occurredAt}`. `scope`는 `MENU` 또는 `CATEGORY`. 해당 목록·상세·인기 메뉴를 다시 읽고, 카테고리 변경이면 카테고리 목록도 갱신한다. 순서 변경은 대상 카테고리 ID로 알린다. |
-| `/users/orders/stream`, 주문별 `/stream`, `/manager/orders/stream` | `order-changed` | `OrderChanged {orderId,orderNo,status,version,occurredAt}`. 회원 이력은 본인의 모든 주문, 회원 영수증은 해당 주문, 직원 보드는 전체 주문의 변경을 구독한다. 변경은 트랜잭션 커밋 이후에 전달한다. |
+| `/users/orders/stream`, 주문별 `/stream`, `/manager/orders/stream` | `order-changed` | `OrderChanged {orderId,orderNo,status,version,occurredAt}`. 회원 이력은 본인의 모든 주문, 회원·키오스크 주문과 영수증은 해당 주문, 직원 보드는 전체 주문의 변경을 구독한다. 변경은 트랜잭션 커밋 이후에 전달한다. |
 
 주문 이벤트는 단일 Spring 인스턴스에 연결된 구독자에게 전달한다. 미디어 타입은 `text/event-stream`이고, 이벤트 프레임의 `data`에는 DTO가 들어간다. 최초 진입과 재연결 시 조회 API로 최신 상태를 읽는다. 연결이 끊긴 동안에는 약 5초 간격으로 조회한다. 메뉴 변경 이벤트의 제안 예시는 다음과 같다.
 
@@ -202,7 +204,7 @@ data: {"scope":"MENU","id":"00000000-0000-4000-8000-000000000010","occurredAt":"
 
 | 기존 호출·표현 | 적용할 계약 |
 | --- | --- |
-| 메뉴 목록·인기·상세 | Spring과 `userapp`은 단수형 `/menu`를 사용한다. 세션 없이 목록과 인기 메뉴를 읽고, 상세에서 `optionGroups[].items[]`와 각 단계의 이미지 URL을 받는다. 별도 키오스크는 기존 복수형 호출을 사용한다. |
+| 메뉴 목록·인기·상세 | `userapp`과 `my-app`은 Spring의 단수형 `/menu`를 사용한다. 세션 없이 목록과 인기 메뉴를 읽고, 상세에서 `optionGroups[].items[]`와 각 단계의 이미지 URL을 받는다. |
 | 카테고리 엔티티의 상위 카테고리 참조, FE의 숫자 ID 또는 `name` | Spring은 활성 카테고리를 `Category {id,categoryName,parentId}`로 반환하고 `userapp`은 문자열 UUID를 목록 필터에 사용한다. |
 | Spring 관리자 메뉴·카테고리 쓰기 경로와 Next 프록시의 접두어 차이 | 관리자 카탈로그를 `/api/admin/… → /app/admin/…` 아래에 둔다. Spring의 관리자 계정 관리와 같은 접두어다. |
 | 고객 FE의 공통 주문 주소와 호출번호 기반 경로 | `userapp`은 `POST /api/users/orders` 승인 후 `/order/{orderId}`로 이동한다. 영수증은 주문 UUID로 다시 조회하고 호출번호는 화면에 표시한다. |

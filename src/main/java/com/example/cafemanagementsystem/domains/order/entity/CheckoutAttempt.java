@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "checkout_attempt", uniqueConstraints = {
+@Table(name = "checkout_attempt", check = @CheckConstraint(name = "ck_checkout_owner",
+        constraint = "(user_id is null) <> (kiosk_session_id is null)"), uniqueConstraints = {
         @UniqueConstraint(name = "uk_checkout_owner_key", columnNames = {"user_id", "request_key"}),
+        @UniqueConstraint(name = "uk_checkout_kiosk_key", columnNames = {"kiosk_session_id", "request_key"}),
         @UniqueConstraint(name = "uk_checkout_paid_quote", columnNames = "paid_quote_id"),
         @UniqueConstraint(name = "uk_checkout_order", columnNames = "order_id"),
         @UniqueConstraint(name = "uk_checkout_receipt", columnNames = "receipt_id")
@@ -30,9 +32,13 @@ public class CheckoutAttempt {
     @Column(length = 16)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
     private User owner;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "kiosk_session_id", length = 16, updatable = false)
+    private UUID kioskSessionId;
 
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "request_key", nullable = false, length = 16)
@@ -81,8 +87,9 @@ public class CheckoutAttempt {
     private Date paidAt;
     private Date refundedAt;
 
-    public CheckoutAttempt(User owner, UUID requestKey, String digest) {
+    public CheckoutAttempt(User owner, UUID kioskSessionId, UUID requestKey, String digest) {
         this.owner = owner;
+        this.kioskSessionId = kioskSessionId;
         this.requestKey = requestKey;
         this.digest = digest;
     }

@@ -6,6 +6,7 @@ import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,6 +28,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
+import org.springframework.web.util.HttpSessionMutexListener;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -37,6 +39,11 @@ import java.security.MessageDigest;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class AccountSecurityConfiguration {
+
+    @Bean
+    ServletListenerRegistrationBean<HttpSessionMutexListener> sessionMutexListener() {
+        return new ServletListenerRegistrationBean<>(new HttpSessionMutexListener());
+    }
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -63,6 +70,7 @@ public class AccountSecurityConfiguration {
     SecurityFilterChain accountSecurity(HttpSecurity http, UserRepository users, ObjectMapper json,
                                         RequestAttributeSecurityContextRepository contexts, AccountSession accountSession,
                                         @Value("${cafe.kiosk.key:}") String kioskKey) throws Exception {
+        var kiosk = kioskOrders(kioskKey);
         return http
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .addFilterBefore(new AccountAuthenticationFilter(users, accountSession), AnonymousAuthenticationFilter.class)
@@ -79,7 +87,8 @@ public class AccountSecurityConfiguration {
                                     : BaseResponse.failure("FORBIDDEN", "Access denied");
                             writeJson(json, response, HttpStatus.FORBIDDEN, error);
                         }))
-                .logout(logout -> logout.logoutUrl("/app/logout")
+                .logout(logout -> logout.logoutUrl("/app/logout").invalidateHttpSession(false)
+                        .addLogoutHandler((request, response, authentication) -> accountSession.end(request))
                         .logoutSuccessHandler((request, response, authentication) ->
                                 writeJson(json, response, HttpStatus.OK, BaseResponse.success(null))))
                 .authorizeHttpRequests(access -> access
@@ -93,7 +102,9 @@ public class AccountSecurityConfiguration {
                         .requestMatchers("/app/admin/**", "/app/menus/**").hasRole("ADMIN")
                         .requestMatchers("/app/manager/orders/**").hasAnyRole("EMPLOYEE", "ADMIN")
                         .requestMatchers("/app/users/cart/**", "/app/users/orders/**").hasRole("USER")
-                        .requestMatchers(HttpMethod.POST, "/app/kiosk/orders").access(kioskOrders(kioskKey))
+                        .requestMatchers(HttpMethod.POST, "/app/kiosk/orders", "/app/kiosk/orders/*/cancel").access(kiosk)
+                        .requestMatchers(HttpMethod.GET, "/app/kiosk/orders/*", "/app/kiosk/orders/*/status",
+                                "/app/kiosk/orders/*/receipt", "/app/kiosk/orders/*/stream").access(kiosk)
                         .anyRequest().denyAll())
                 .build();
     }

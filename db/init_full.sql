@@ -173,7 +173,8 @@ CREATE TABLE IF NOT EXISTS `order_option_item` (
 
 CREATE TABLE IF NOT EXISTS checkout_attempt (
     id BINARY(16) NOT NULL,
-    user_id BINARY(16) NOT NULL,
+    user_id BINARY(16) NULL,
+    kiosk_session_id BINARY(16) NULL,
     request_key BINARY(16) NOT NULL,
     digest VARCHAR(64) NOT NULL,
     order_id BINARY(16) NULL,
@@ -188,6 +189,8 @@ CREATE TABLE IF NOT EXISTS checkout_attempt (
     refunded_at DATETIME(3) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_checkout_owner_key UNIQUE (user_id, request_key),
+    CONSTRAINT uk_checkout_kiosk_key UNIQUE (kiosk_session_id, request_key),
+    CONSTRAINT ck_checkout_owner CHECK ((user_id IS NULL) <> (kiosk_session_id IS NULL)),
     CONSTRAINT uk_checkout_order UNIQUE (order_id),
     CONSTRAINT uk_checkout_paid_quote UNIQUE (paid_quote_id),
     CONSTRAINT uk_checkout_receipt UNIQUE (receipt_id),

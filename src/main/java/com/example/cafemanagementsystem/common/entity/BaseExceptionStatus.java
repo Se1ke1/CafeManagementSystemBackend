@@ -19,6 +19,7 @@ public enum BaseExceptionStatus {
     INVALID_OPTIONS(422, "현재 메뉴의 옵션 구성을 확인해 주세요."),
     TOO_MANY_ACTIVE_QUOTES(429, "TOO_MANY_REQUESTS", "이 세션의 견적이 많습니다. 잠시 후 다시 시도해 주세요."),
     INVALID_CHECKOUT_REQUEST(400, "BAD_REQUEST", "주문 요청과 결제 시도 키를 확인해 주세요."),
+    CHECKOUT_SESSION_ENDED(401, "SESSION_ENDED", "이용 세션이 종료되었습니다. 다시 시작해 주세요."),
     CUSTOMER_ORDER_NOT_FOUND(404, "NOT_FOUND", "주문을 찾을 수 없습니다."),
     INVALID_ORDER_HISTORY(400, "BAD_REQUEST", "주문 이력 조회 조건을 확인해 주세요."),
     QUOTE_EXPIRED(409, "현재 세션에 유효한 견적이 없습니다. 다시 견적을 받아 주세요."),
