@@ -786,7 +786,7 @@ paths:
         - 장바구니
       operationId: getCart
       summary: 로그인 회원의 서버 장바구니
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -800,7 +800,7 @@ paths:
         - 장바구니
       operationId: replaceCart
       summary: 담기·수량 변경·삭제·전체 비우기
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -819,6 +819,8 @@ paths:
           $ref: '#/components/responses/Failure'
         '409':
           $ref: '#/components/responses/Failure'
+        '422':
+          $ref: '#/components/responses/Failure'
         default:
           $ref: '#/components/responses/Failure'
   /orders/quote:
@@ -827,8 +829,8 @@ paths:
         - 주문
       operationId: quoteOrder
       summary: 선택 항목의 현재 가격 확인
-      description: 비로그인도 현재 세션으로 견적을 받을 수 있다. 주문 생성 권한은 채널별로 별도 확인한다.
-      x-implementation: proposed
+      description: 비회원도 현재 세션으로 견적을 받을 수 있다. 견적은 5분 동안 유효하며 한 세션에 유효한 견적이 64개이면 다음 발급 요청에 429를 반환한다.
+      x-implementation: current
       x-access: 본인 세션
       security:
         - SessionCookie: []
@@ -850,6 +852,8 @@ paths:
         '409':
           $ref: '#/components/responses/Failure'
         '422':
+          $ref: '#/components/responses/Failure'
+        '429':
           $ref: '#/components/responses/Failure'
         default:
           $ref: '#/components/responses/Failure'

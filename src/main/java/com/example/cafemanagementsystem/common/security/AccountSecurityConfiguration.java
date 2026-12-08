@@ -89,6 +89,7 @@ public class AccountSecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/app/users/register", "/app/users/login",
                                 "/app/manager/login", "/app/admin/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/app/category/new").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/app/orders/quote").hasAnyRole("GUEST", "USER")
                         .requestMatchers("/app/admin/**", "/app/menus/**").hasRole("ADMIN")
                         .requestMatchers("/app/manager/orders/**").hasAnyRole("EMPLOYEE", "ADMIN")
                         .requestMatchers("/app/users/cart/**", "/app/users/orders/**").hasRole("USER")

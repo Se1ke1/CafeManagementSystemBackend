@@ -12,9 +12,9 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 목록·인기·상세, 역할별 로그인·회원가입·세션·CSRF·직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 역할별 로그인·회원가입·세션·CSRF, 회원 장바구니·견적, 직원 계정 쓰기·주방 보드 조회 및 상태 변경 |
 | `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
-| `proposed` | 새로 구현할 HTTP 계약이다. | 회원 장바구니, 견적·주문·영수증, 이미지 업로드, 운영 설정 |
+| `proposed` | 새로 구현할 HTTP 계약이다. | 주문 생성·영수증, 이미지 업로드, 운영 설정 |
 
 ### 공통 자료형
 
@@ -42,7 +42,7 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 - 첫 변경 요청 전에 `GET /csrf`로 `{headerName, parameterName, token}`을 받는다. 같은 세션 쿠키로 변경 요청을 보내며, `headerName`을 헤더 이름으로, `token`을 값으로 사용한다. 기본 이름은 `X-CSRF-TOKEN`이다. 로그인·로그아웃으로 세션이 바뀌면 토큰도 다시 받는다.
 - 공개 메뉴는 모든 역할이 본다. 웹·모바일 주문과 장바구니는 로그인한 `USER`만, 주방 업무는 `EMPLOYEE`와 `ADMIN`, 계정·상품·운영 관리는 `ADMIN`만 수행한다. 고객 화면의 비회원 주문 선택은 현장 키오스크에서 제공한다.
 - 현장 `/kiosk/orders` 및 하위 경로는 신뢰된 키오스크 게이트웨이가 Spring 요청에 `X-Kiosk-Key`를 넣고 현재 고객 세션을 전달한다. 브라우저 DTO에는 기기 키를 넣지 않는다. 웹의 일반 rewrite에는 키를 설정하지 않는다. 비회원은 현재 이용 세션이 만든 주문만 조회·취소·구독한다. 다음 손님에게 넘기기 전 세션을 종료하고 주문 상태를 비운다. 게스트 계정 레코드는 생성하지 않는다.
-- 공개 카테고리와 메뉴 목록·인기·상세는 세션 없이 조회할 수 있다. 현장 주문 경로는 주문 생성 POST만 허용한다. 키오스크 상세·영수증·SSE, 공개 견적은 구현할 때 접근 규칙도 함께 적용한다. [현재 Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
+- 공개 카테고리와 메뉴 목록·인기·상세는 세션 없이 조회할 수 있다. 공개 견적에는 현재 세션의 CSRF 토큰을 사용한다. 현장 주문 경로는 주문 생성 POST만 허용한다. 키오스크 상세·영수증·SSE는 구현할 때 접근 규칙도 함께 적용한다. [현재 Spring 권한 설정](../src/main/java/com/example/cafemanagementsystem/common/security/AccountSecurityConfiguration.java)
 
 ## 2. 가입·인증·계정 관리
 
@@ -94,11 +94,12 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 | `PUT /users/cart` | `CartReplace {expectedVersion,items:CartItemInput[]}` → `CartView` | 담기·수량 변경·한 줄 삭제가 모두 전체 목록 교체다. `items: []`는 전체 비움이다. 버전 불일치는 409. |
 | `POST /orders/quote` | `QuoteRequest {items:CartItemInput[],cartVersion?}` → `PriceQuote` | 현재 세션에 묶인 `quoteId, expiresAt, items:PricedLine[], totalBaseAmount, totalSellAmount`를 발급한다. 주문·결제는 발생하지 않는다. |
 
-- `CartItemInput`은 `{menuId, quantity, optionItemIds}`다. 가격을 보내지 않는다. 수량은 줄당 1~99개로 제안한다. 같은 메뉴라도 옵션 조합이 다르면 다른 줄이다. FE는 선택지 ID를 문자열로 정렬해 같은 조합의 수량을 합친다. BE도 순서에 무관하게 동일 조합을 판별하고 수량 상한을 검증한다.
+- `CartItemInput`은 `{menuId, quantity, optionItemIds}`다. 가격을 보내지 않는다. 수량은 줄당 1~99개다. 같은 메뉴라도 옵션 조합이 다르면 다른 줄이다. FE는 선택지 ID를 문자열로 정렬해 같은 조합의 수량을 합친다. BE도 순서에 무관하게 동일 조합을 판별하고 수량 상한을 검증한다.
 - `CartView.items[]`는 원래 `selection`과 `availability, pricing`을 제공한다. 정상 줄의 `pricing`은 `PricedLine`이다. 품절·판매 종료·옵션 변경 줄은 `pricing: null`이며, 복원·삭제할 항목을 알아볼 수 있도록 마지막 저장 시 상품·선택지 이름인 `lastSelectionLabel`을 함께 준다. 구매 불가 줄이 있으면 전체 합계는 null이고 주문 전 이를 정리하도록 안내한다.
 - 비회원은 키오스크의 로컬 장바구니를 사용하고 고객 교대 시 비운다. 회원 장바구니 저장 API에는 본인만 접근한다. 화면은 수량 변경 시 같은 산식으로 즉시 재계산하고 결제창에는 마지막 서버 견적을 표시한다.
 - 회원이 **저장된 장바구니 전체**를 결제하면 견적 요청에 그 `cartVersion`을 붙인다. 서버는 항목과 버전이 일치하는지 확인한다. 주문 확정 때 버전이 그대로이면 그 장바구니를 같은 트랜잭션에서 비운다. 직접 선택 주문과 비회원은 `cartVersion`을 생략하고 회원 장바구니를 건드리지 않는다.
-- 견적 유효기간은 발급 후 5분으로 제안한다. BE는 주문 생성 직전에 견적 소유 세션과 만료 시각, 현재 판매 상태, 선택지 소속·필수 여부, 가격을 다시 확인한다. 같은 선택지 ID를 반복해도 중복 가산하지 않고 요청을 거절한다. 가격이 바뀌면 새 견적을 띄워 고객이 다시 확인한다.
+- 견적은 발급한 세션에서 5분간 유효하다. 중복 선택지 ID, 잘못된 소속·필수 옵션, 구매 불가 상품을 검증한다. 후속 주문 생성 단계에서 견적의 세션·만료 시각·현재 판매 상태·가격을 다시 확인한다.
+- `userapp`에서 회원가입 후 로그인하면 저장된 회원 장바구니를 불러온다. 비회원이 둘러보며 고른 상품은 해당 화면 세션에만 보관한다. 기존 MySQL에는 [장바구니 마이그레이션](../db/migrations/005_add_member_cart.sql)을 적용한다.
 
 ## 5. 주문·모의 결제·영수증
 

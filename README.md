@@ -98,6 +98,8 @@ type BaseResponse<T> =
 
 기존 MySQL에는 [메뉴 판매·옵션 필드](db/migrations/003_add_catalog_fields.sql)를 한 번 적용합니다. 기존 상품의 기본값은 판매 중, 인기 미지정, 진열 순서 0이며 기존 옵션 그룹은 선택·단일입니다. 과거 초기화 SQL로 만든 DB는 [선택지 외래 키 수정](db/migrations/004_repair_menu_option_item_group.sql)으로 선택지가 속한 그룹을 참조하게 합니다. 신규 DB용 `db/init_full.sql`에는 두 변경 사항이 반영되어 있습니다.
 
+기존 MySQL에서 회원 장바구니를 사용하려면 Spring 기동 전에 [회원 장바구니 마이그레이션](db/migrations/005_add_member_cart.sql)을 적용합니다. 신규 DB용 `db/init_full.sql`에도 장바구니 테이블 세 개가 포함되어 있습니다. 고객 앱은 로그인 시 `GET /app/users/cart`로 복원하고, 옵션·수량을 바꿀 때 `PUT /app/users/cart`로 저장합니다. 금액 확인 화면은 `POST /app/orders/quote`가 반환한 정가와 판매가를 표시합니다.
+
 ## 팀 RDS에 연결
 
 이미 운영 중인 팀 RDS를 사용하면 4단계부터 진행합니다.

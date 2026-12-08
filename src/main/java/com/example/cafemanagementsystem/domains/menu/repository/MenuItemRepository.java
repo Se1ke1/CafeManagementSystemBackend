@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,4 +27,7 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, UUID> {
 
     @Query(VISIBLE_MENUS + "and m.id = :id")
     Optional<MenuItem> findVisibleMenu(@Param("id") UUID id);
+
+    @Query(VISIBLE_MENUS + "and m.id in :ids")
+    List<MenuItem> findVisibleMenusByIds(@Param("ids") Collection<UUID> ids);
 }
