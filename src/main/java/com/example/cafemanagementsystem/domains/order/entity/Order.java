@@ -8,9 +8,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.type.SqlTypes;
 
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Getter
@@ -21,6 +23,7 @@ public class Order extends BaseEntity {
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     @OrderBy("linePosition, id")
+    @BatchSize(size = 64)
     private List<OrderItem> orderItems;
 
     @Column(name = "base_price")
@@ -43,5 +46,9 @@ public class Order extends BaseEntity {
 
     @Column(length = 200)
     private String cancelReason;
+
+    public static String displayNumber(UUID id) {
+        return id.toString().substring(28);
+    }
 
 }

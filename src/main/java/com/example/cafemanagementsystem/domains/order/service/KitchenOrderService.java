@@ -35,7 +35,7 @@ public class KitchenOrderService {
 
     public KitchenOrderState cancel(UUID id, KitchenOrderState.Cancel request) {
         String reason = request.reason() == null ? null : request.reason().strip();
-        if (reason != null && (reason.isEmpty() || reason.length() > 200)) {
+        if (reason != null && (reason.isEmpty() || reason.codePointCount(0, reason.length()) > 200)) {
             throw new BaseException(INVALID_KITCHEN_REQUEST);
         }
         return transition(id, request.expectedVersion(), RECEIVED, CANCELLED, reason);

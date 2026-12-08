@@ -8,7 +8,6 @@ import com.example.cafemanagementsystem.domains.cart.service.MemberCartService;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.MockResult;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
-import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
 import com.example.cafemanagementsystem.domains.order.repository.CheckoutStore;
 import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
@@ -72,16 +71,6 @@ public class MemberCheckoutService {
             carts.replace(member, new CartReplace(snapshot.cartVersion(), List.of()));
         }
         return Optional.of(approved);
-    }
-
-    @Transactional(readOnly = true)
-    public OrderDetail detail(UUID member, UUID orderId) {
-        return orders.detail(member, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
-    }
-
-    @Transactional(readOnly = true)
-    public OrderReceipt receipt(UUID member, UUID orderId) {
-        return orders.receipt(member, orderId).orElseThrow(() -> new BaseException(CUSTOMER_ORDER_NOT_FOUND));
     }
 
     private String fingerprint(CreateOrder request) {

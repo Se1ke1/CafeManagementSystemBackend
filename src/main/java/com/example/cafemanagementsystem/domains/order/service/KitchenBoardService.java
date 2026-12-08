@@ -1,6 +1,5 @@
 package com.example.cafemanagementsystem.domains.order.service;
 
-import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.domains.order.entity.KitchenStatus;
@@ -15,9 +14,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -40,7 +36,7 @@ public class KitchenBoardService {
         if (limit < 1 || limit > 100 || (status != null && !ACTIVE.contains(status))) {
             throw invalidQuery();
         }
-        Cursor after = Cursor.parse(cursor);
+        OrderCursor after = OrderCursor.parse(cursor, BaseExceptionStatus.INVALID_KITCHEN_QUERY);
         var statuses = status == null ? ACTIVE : Set.of(status);
         List<Header> headers = orders.findHeaders(statuses, after.time(), after.id(), PageRequest.of(0, limit + 1));
         if (headers.isEmpty()) {
@@ -53,7 +49,7 @@ public class KitchenBoardService {
                 header.getId(), header.getStatus(), header.getVersion(), header.getCreatedAt().toInstant(),
                 header.getTotalSellAmount(), items.getOrDefault(header.getId(), List.of()))).toList();
         Header last = page.get(page.size() - 1);
-        String nextCursor = headers.size() > limit ? last.getCreatedAt().toInstant() + "_" + last.getId() : null;
+        String nextCursor = headers.size() > limit ? OrderCursor.encode(last.getCreatedAt().toInstant(), last.getId()) : null;
         return new KitchenBoard(tickets, nextCursor);
     }
 
@@ -75,21 +71,4 @@ public class KitchenBoardService {
         return new BaseException(BaseExceptionStatus.INVALID_KITCHEN_QUERY);
     }
 
-    private record Cursor(Timestamp time, UUID id) {
-        static Cursor parse(String value) {
-            if (value == null) {
-                return new Cursor(null, null);
-            }
-            int separator = value.indexOf('_');
-            if (value.length() > 72 || separator < 4 || value.charAt(4) != '-') {
-                throw invalidQuery();
-            }
-            UUID id = BaseEntity.parseId(value.substring(separator + 1)).orElseThrow(KitchenBoardService::invalidQuery);
-            try {
-                return new Cursor(Timestamp.from(Instant.parse(value.substring(0, separator))), id);
-            } catch (DateTimeParseException ex) {
-                throw invalidQuery();
-            }
-        }
-    }
 }

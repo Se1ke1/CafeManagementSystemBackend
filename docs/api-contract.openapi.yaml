@@ -896,7 +896,7 @@ paths:
         - 주문
       operationId: listMyOrders
       summary: 회원 본인 주문 이력
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -951,7 +951,7 @@ paths:
         - 주문
       operationId: getCustomerOrderStatus
       summary: 현재 주문 상태
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []
@@ -999,7 +999,7 @@ paths:
         - 주문
       operationId: cancelCustomerOrder
       summary: 접수 상태의 본인 주문 취소
-      x-implementation: proposed
+      x-implementation: current
       x-access: USER
       security:
         - SessionCookie: []

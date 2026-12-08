@@ -31,4 +31,12 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             from Order o where o.id = :id and o.state = true
             """)
     Optional<Progress> findProgress(UUID id);
+
+    @Query("""
+            select o.kitchenStatus as status, o.kitchenVersion as version,
+                   case when o.kitchenVersion = 1 then a.paidAt
+                        else coalesce(a.refundedAt, o.updatedAt) end as updatedAt
+            from CheckoutAttempt a join a.order o where a.owner.id = :member and o.id = :id and o.state = true
+            """)
+    Optional<Progress> findMemberProgress(UUID member, UUID id);
 }

@@ -110,10 +110,11 @@ public class CheckoutAttempt {
                 refunded == null ? "PAID" : "REFUNDED", order.getSellPrice(), paid, refunded);
         List<PricedLine> lines = order.getOrderItems().stream().map(OrderItem::snapshot).toList();
         long version = original ? 1 : order.getKitchenVersion();
-        // The kitchen board displays the final eight characters of the order UUID.
-        String orderNo = order.getId().toString().substring(28);
-        return new OrderDetail(order.getId(), orderNo, orderType, original ? KitchenStatus.RECEIVED : order.getKitchenStatus(),
-                version, paid, version == 1 ? paid : order.getUpdatedAt().toInstant(),
+        // The original order table may store whole seconds. Payment events retain milliseconds.
+        Instant updated = version == 1 ? paid : order.getUpdatedAt().toInstant();
+        if (refunded != null) updated = refunded;
+        return new OrderDetail(order.getId(), Order.displayNumber(order.getId()), orderType, original ? KitchenStatus.RECEIVED : order.getKitchenStatus(),
+                version, paid, updated,
                 lines, order.getBasePrice(), order.getSellPrice(), payment, notificationChannel);
     }
 

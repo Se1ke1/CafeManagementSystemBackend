@@ -3,6 +3,7 @@ package com.example.cafemanagementsystem.domains.order.payload;
 import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.domains.cart.payload.CartPayload.PricedLine;
 import com.example.cafemanagementsystem.domains.order.entity.KitchenStatus;
+import com.example.cafemanagementsystem.domains.order.entity.Order;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.JsonNode;
@@ -88,4 +89,41 @@ public final class CheckoutPayload {
                               long totalSellAmount, PaymentView payment, NotificationChannel notificationChannel) {}
 
     public record OrderReceipt(UUID receiptId, Instant issuedAt, OrderDetail order) {}
+
+    public record OrderSummary(UUID id, String orderNo, OrderType orderType, KitchenStatus status, long version,
+                               Instant createdAt, Instant updatedAt, List<PricedLine> items,
+                               long totalBaseAmount, long totalSellAmount) {
+        public static OrderSummary from(OrderDetail detail) {
+            return new OrderSummary(detail.id(), detail.orderNo(), detail.orderType(), detail.status(), detail.version(),
+                    detail.createdAt(), detail.updatedAt(), detail.items(), detail.totalBaseAmount(), detail.totalSellAmount());
+        }
+    }
+
+    public record OrderHistory(List<OrderSummary> items, String nextCursor) {}
+
+    public record OrderState(UUID orderId, String orderNo, KitchenStatus status, long version, Instant updatedAt, String message) {
+        public static OrderState from(UUID id, KitchenStatus status, long version, Instant updatedAt) {
+            String message = switch (status) {
+                case RECEIVED -> "주문이 접수되었습니다.";
+                case PREPARING -> "제조를 시작했습니다.";
+                case READY -> "주문한 메뉴가 준비되었습니다.";
+                case COMPLETED -> "수령이 완료되었습니다.";
+                case CANCELLED -> "주문이 취소되었습니다.";
+            };
+            return new OrderState(id, Order.displayNumber(id), status, version, updatedAt, message);
+        }
+    }
+
+    public record CancelOrder(long expectedVersion, String reason) {
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        static CancelOrder read(JsonNode node) {
+            allowFields(node, "expectedVersion", "reason");
+            JsonNode version = node.path("expectedVersion");
+            if (!version.isIntegralNumber() || !version.canConvertToLong()
+                    || version.longValue() < 1 || version.longValue() > 9_007_199_254_740_991L) throw invalidInput();
+            String reason = node.has("reason") ? text(node, "reason") : null;
+            if (reason != null && (reason.isBlank() || reason.codePointCount(0, reason.length()) > 200)) throw invalidInput();
+            return new CancelOrder(version.longValue(), reason);
+        }
+    }
 }

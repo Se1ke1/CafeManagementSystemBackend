@@ -10,6 +10,7 @@ import com.example.cafemanagementsystem.domains.order.entity.OrderOptionItem;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderSummary;
 import com.example.cafemanagementsystem.domains.users.entity.User;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -91,6 +92,17 @@ public class CheckoutStore {
 
     public Optional<OrderReceipt> receipt(UUID owner, UUID orderId) {
         return approvedOrder(owner, orderId).map(CheckoutAttempt::receipt);
+    }
+
+    public List<OrderSummary> history(UUID owner, Date beforeTime, UUID beforeId, int size) {
+        return entities.createQuery("""
+                select a from CheckoutAttempt a join fetch a.order o
+                where a.owner.id = :owner and o.state = true
+                  and (:beforeTime is null or a.paidAt < :beforeTime or (a.paidAt = :beforeTime and o.id < :beforeId))
+                order by a.paidAt desc, o.id desc
+                """, CheckoutAttempt.class).setParameter("owner", owner).setParameter("beforeTime", beforeTime)
+                .setParameter("beforeId", beforeId).setMaxResults(size).getResultList().stream()
+                .map(a -> OrderSummary.from(a.detail(false))).toList();
     }
 
     public void refund(UUID orderId, Date refundedAt) {

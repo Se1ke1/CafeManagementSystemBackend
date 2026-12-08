@@ -6,6 +6,7 @@ import com.example.cafemanagementsystem.domains.menu.entity.MenuItem;
 import jakarta.persistence.*;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.List;
 
@@ -37,6 +38,7 @@ public class OrderItem extends BaseEntity {
 
     @OneToMany(mappedBy = "orderItem", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     @OrderBy("optionPosition, id")
+    @BatchSize(size = 64)
     private List<OrderOptionItem> selectedItems;
 
     @Column(name = "base_price", nullable = false)

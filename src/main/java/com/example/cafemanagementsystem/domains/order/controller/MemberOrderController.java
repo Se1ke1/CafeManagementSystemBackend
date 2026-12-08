@@ -4,9 +4,13 @@ import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseResponse;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CancelOrder;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderHistory;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderState;
 import com.example.cafemanagementsystem.domains.order.service.MemberCheckoutService;
+import com.example.cafemanagementsystem.domains.order.service.MemberOrderService;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,7 @@ import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus
 @RequiredArgsConstructor
 public class MemberOrderController {
     private final MemberCheckoutService checkout;
+    private final MemberOrderService orders;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -36,14 +41,32 @@ public class MemberOrderController {
         return BaseResponse.success(result.orElseThrow(() -> new BaseException(PAYMENT_DECLINED)));
     }
 
+    @GetMapping
+    public BaseResponse<OrderHistory> history(@AuthenticationPrincipal Account account,
+                                              @RequestParam(required = false) String cursor,
+                                              @RequestParam(required = false) String limit) {
+        return BaseResponse.success(orders.history(UUID.fromString(account.id()), cursor, limit));
+    }
+
     @GetMapping("/{orderId}")
     public BaseResponse<OrderDetail> detail(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
-        return BaseResponse.success(checkout.detail(UUID.fromString(account.id()), parseId(orderId)));
+        return BaseResponse.success(orders.detail(UUID.fromString(account.id()), parseId(orderId)));
     }
 
     @GetMapping("/{orderId}/receipt")
     public BaseResponse<OrderReceipt> receipt(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
-        return BaseResponse.success(checkout.receipt(UUID.fromString(account.id()), parseId(orderId)));
+        return BaseResponse.success(orders.receipt(UUID.fromString(account.id()), parseId(orderId)));
+    }
+
+    @GetMapping("/{orderId}/status")
+    public BaseResponse<OrderState> status(@AuthenticationPrincipal Account account, @PathVariable String orderId) {
+        return BaseResponse.success(orders.status(UUID.fromString(account.id()), parseId(orderId)));
+    }
+
+    @PostMapping("/{orderId}/cancel")
+    public BaseResponse<OrderState> cancel(@AuthenticationPrincipal Account account, @PathVariable String orderId,
+                                           @RequestBody CancelOrder request) {
+        return BaseResponse.success(orders.cancel(UUID.fromString(account.id()), parseId(orderId), request));
     }
 
     private static UUID parseId(String value) {
