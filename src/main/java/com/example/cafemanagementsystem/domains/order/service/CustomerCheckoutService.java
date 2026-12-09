@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -22,7 +23,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,7 +41,7 @@ public class CustomerCheckoutService {
     private final ApplicationEventPublisher events;
 
     /** An empty result records a declined payment attempt and commits it for idempotent retries. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Optional<OrderDetail> confirm(CheckoutOwner owner, UUID key, CreateOrder request, HttpSession session) {
         UUID member = owner.memberId();
         if (member != null) {
@@ -62,7 +62,7 @@ public class CustomerCheckoutService {
         if (snapshot.cartVersion() != null) {
             carts.requireMatchingCart(member, snapshot.cartVersion(), snapshot.selections());
         }
-        var lines = pricing.price(snapshot.selections(), Map.of());
+        var lines = pricing.priceForCheckout(snapshot.selections());
         lines.forEach(CatalogPricingService::requireAvailable);
         var quote = snapshot.quote();
         if (!quote.items().equals(lines.stream().map(CartLine::pricing).toList())) {

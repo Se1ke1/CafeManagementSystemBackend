@@ -1,83 +1,132 @@
 package com.example.cafemanagementsystem.domains.menu.service;
 
+import com.example.cafemanagementsystem.common.entity.BaseEntity;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.domains.menu.entity.Category;
-import com.example.cafemanagementsystem.domains.menu.payload.MenuPayload;
+import com.example.cafemanagementsystem.domains.menu.payload.CatalogChanged;
+import com.example.cafemanagementsystem.domains.menu.payload.CategoryWrite;
+import com.example.cafemanagementsystem.domains.menu.payload.MenuPayload.CategoryAdd;
+import com.example.cafemanagementsystem.domains.menu.payload.MenuPayload.CategoryList;
 import com.example.cafemanagementsystem.domains.menu.repository.CategoryRepository;
-import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
+import com.example.cafemanagementsystem.domains.menu.repository.MenuItemRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static com.example.cafemanagementsystem.common.entity.BaseExceptionStatus.*;
 
 @Service
-@RequiredArgsConstructor
 public class CategoryService {
+    private final CategoryRepository categories;
+    private final MenuItemRepository menus;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate treeTransaction;
 
-    private final CategoryRepository categoryRepository;
-
-    public List<MenuPayload.CategoryList> getAllCategories() {
-        return categoryRepository.findVisibleCategories();
+    public CategoryService(CategoryRepository categories, MenuItemRepository menus,
+                           ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+        this.categories = categories;
+        this.menus = menus;
+        this.events = events;
+        this.treeTransaction = new TransactionTemplate(transactions);
+        this.treeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
     }
 
-    public Category getCategoryById(String id) {
-        return categoryRepository.findByUuidString(id).orElse(null);
+    public List<CategoryList> getAllCategories() {
+        return categories.findVisibleCategories();
     }
 
-    @Transactional
-    public Boolean addCategory(MenuPayload.CategoryAdd payload) {
-        String categoryName = payload.categoryName();
-        String upperCategoryId = payload.upperCategory();
-
-        // TODO : categoryName과 upperCategoryId에 대하여 UNIQUE CONSTRAINT 체크
-        // 이유 : 어느 한 카테고리 이하에서 동일한 카테고리명이 노출되는 것을 방지
-
-        Category upperCategory = categoryRepository.findByUuidString(upperCategoryId).orElse(null);
-
-        Date now = new Date();
-
-        Category newCategory = Category.builder()
-                .createdAt(now)
-                .updatedAt(now)
-                .categoryName(categoryName)
-                .upperCategory(upperCategory)
-                .build();
-
-        categoryRepository.save(newCategory);
-
-        return true;
+    public CategoryList create(CategoryWrite write) {
+        return save(null, write, MENU_CATEGORY_NOT_FOUND);
     }
 
-    @Transactional
-    public Category updateCategory(MenuPayload.CategoryUpdate payload) {
-        Category category = categoryRepository.findByUuidString(payload.categoryId()).orElseThrow(
-                () -> new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND)
-        );
-        String categoryName = payload.categoryName();
-        String upperCategoryId = payload.upperCategory();
+    public CategoryList replace(UUID id, CategoryWrite write) {
+        return save(id, write, MENU_CATEGORY_NOT_FOUND);
+    }
 
-        Date now = new Date();
+    public void addLegacyCategory(CategoryAdd legacy) {
+        var parent = legacy.upperCategory();
+        UUID parentId = parent == null ? null : BaseEntity.parseId(parent)
+                .orElseThrow(() -> new BaseException(INVALID_CATALOG_ID));
+        CategoryWrite write;
+        try {
+            write = new CategoryWrite(legacy.categoryName(), parentId);
+        } catch (IllegalArgumentException invalid) {
+            throw new BaseException(INVALID_CATEGORY_WRITE, invalid);
+        }
+        save(null, write, CATEGORY_NOT_FOUND);
+    }
 
-        Category upperCategory = categoryRepository.findByUuidString(upperCategoryId).orElse(null);
+    private CategoryList save(UUID id, CategoryWrite write, BaseExceptionStatus missingParent) {
+        return change(tree -> {
+            Category target = id == null ? Category.builder().build() : require(tree, id, MENU_CATEGORY_NOT_FOUND);
+            UUID parentId = write.parentId();
+            Category parent = parentId == null ? null : require(tree, parentId, missingParent);
+            var visited = new HashSet<UUID>();
+            for (Category ancestor = parent; ancestor != null; ancestor = tree.get(parentId(ancestor))) {
+                if (ancestor.getId().equals(id) || !visited.add(ancestor.getId())) throw new BaseException(CATEGORY_CYCLE);
+            }
+            for (Category sibling : tree.values()) {
+                // The public catalog exposes a legacy category with an inactive parent as a root.
+                UUID siblingParent = parentId(sibling);
+                if (!tree.containsKey(siblingParent)) siblingParent = null;
+                if (!sibling.getId().equals(id) && Objects.equals(parentId, siblingParent)
+                        && sibling.getCategoryName().strip().equalsIgnoreCase(write.categoryName())) {
+                    throw new BaseException(CATEGORY_NAME_CONFLICT);
+                }
+            }
+            target.setCategoryName(write.categoryName());
+            target.setUpperCategory(parent);
+            if (id == null) categories.save(target);
+            events.publishEvent(CatalogChanged.category(target.getId()));
+            return new CategoryList(target.getId(), target.getCategoryName(), parentId);
+        });
+    }
 
-        category.setCategoryName(categoryName);
-        category.setUpperCategory(upperCategory);
+    public void delete(UUID id) {
+        change(tree -> {
+            Category target = require(tree, id, MENU_CATEGORY_NOT_FOUND);
+            if (tree.values().stream().anyMatch(c -> id.equals(parentId(c))) || menus.existsByCategory_IdAndStateTrue(id)) {
+                throw new BaseException(CATEGORY_NOT_EMPTY);
+            }
+            target.withdraw();
+            events.publishEvent(CatalogChanged.category(id));
+            return null;
+        });
+    }
 
-        categoryRepository.save(category);
-
+    private static Category require(Map<UUID, Category> tree, UUID id, BaseExceptionStatus missing) {
+        Category category = tree.get(id);
+        if (category == null) throw new BaseException(missing);
         return category;
     }
 
-    @Transactional
-    public Boolean deleteCategory(MenuPayload.CategoryDelete payload) {
-        Category category = categoryRepository.findByUuidString(payload.categoryId()).orElseThrow(
-                () -> new BaseException(BaseExceptionStatus.CATEGORY_NOT_FOUND)
-        );
+    private static UUID parentId(Category category) {
+        return category.getUpperCategory() == null ? null : category.getUpperCategory().getId();
+    }
 
-        categoryRepository.delete(category);
-
-        return true;
+    // MySQL's serializable locking range covers inserts, including the first root. Local H2 can
+    // have an empty tree with no row to lock, so hold the in-process monitor through commit too.
+    private synchronized <T> T change(Function<Map<UUID, Category>, T> mutation) {
+        try {
+            return treeTransaction.execute(status -> {
+                var tree = categories.lockActiveTree().stream()
+                        .collect(Collectors.toMap(Category::getId, Function.identity()));
+                return mutation.apply(tree);
+            });
+        } catch (ConcurrencyFailureException conflict) {
+            throw new BaseException(CATEGORY_TREE_CHANGED, conflict);
+        }
     }
 }

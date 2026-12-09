@@ -62,4 +62,28 @@ public class MenuItem extends BaseEntity {
     @JoinColumn(name = "category_id")
     @ManyToOne(fetch = FetchType.LAZY)
     private Category category;
+
+    public void revise(Category category, String name, String description, String imageUrl,
+                       long basePrice, long sellPrice, MenuStatus status, boolean popular) {
+        this.category = category;
+        this.name = name;
+        this.description = description;
+        this.imageUrl = imageUrl;
+        this.basePrice = basePrice;
+        this.sellPrice = sellPrice;
+        this.status = status;
+        this.popular = popular;
+    }
+
+    public void positionAt(long position) {
+        this.displayOrder = position;
+    }
+
+    public void withdraw() {
+        markInactive();
+    }
+
+    public void changeStatus(MenuStatus status) {
+        this.status = status;
+    }
 }

@@ -22,4 +22,10 @@ public class CategoryController {
     public BaseResponse<List<MenuPayload.CategoryList>> getAllCategories() {
         return BaseResponse.success(categoryService.getAllCategories());
     }
+
+    @PostMapping("/new")
+    public BaseResponse<Boolean> addLegacyCategory(@RequestBody MenuPayload.CategoryAdd payload) {
+        categoryService.addLegacyCategory(payload);
+        return BaseResponse.success(true);
+    }
 }

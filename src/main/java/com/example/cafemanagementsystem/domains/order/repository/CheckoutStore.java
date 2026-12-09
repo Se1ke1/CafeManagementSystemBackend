@@ -8,6 +8,8 @@ import com.example.cafemanagementsystem.domains.order.entity.Order;
 import com.example.cafemanagementsystem.domains.order.entity.OrderItem;
 import com.example.cafemanagementsystem.domains.order.entity.OrderOptionItem;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.CreateOrder;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.NotificationChannel;
+import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.NotificationChoice;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderDetail;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderReceipt;
 import com.example.cafemanagementsystem.domains.order.payload.CheckoutPayload.OrderSummary;
@@ -110,6 +112,16 @@ public class CheckoutStore {
 
     public Optional<OrderReceipt> receipt(CheckoutOwner owner, UUID orderId) {
         return approvedOrder(owner, orderId).map(CheckoutAttempt::receipt);
+    }
+
+    public Optional<NotificationChoice> mobilePickupRecipient(UUID orderId) {
+        return entities.createQuery("""
+                select a.notificationChannel, a.phoneNumber from CheckoutAttempt a
+                where a.order.id = :id and a.notificationChannel in :channels
+                """, NotificationChoice.class)
+                .setParameter("id", orderId)
+                .setParameter("channels", List.of(NotificationChannel.SMS, NotificationChannel.KAKAO_ALIMTALK))
+                .getResultList().stream().findFirst();
     }
 
     public List<OrderSummary> history(UUID owner, Date beforeTime, UUID beforeId, int size) {

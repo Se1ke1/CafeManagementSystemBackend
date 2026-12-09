@@ -5,15 +5,20 @@ import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.common.entity.Role;
 import com.example.cafemanagementsystem.domains.users.entity.User;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.AccountPage;
 import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -21,6 +26,23 @@ import java.nio.charset.StandardCharsets;
 public class AccountService {
     private final UserRepository users;
     private final PasswordEncoder encoder;
+
+    @Transactional(readOnly = true)
+    public AccountPage listStaff(Role role, String cursor, int limit) {
+        if (role != null && !role.isStaff()) {
+            throw new BaseException(BaseExceptionStatus.STAFF_ROLE_REQUIRED);
+        }
+        if (limit < 1 || limit > 100) {
+            throw new BaseException(BaseExceptionStatus.INVALID_STAFF_LIST);
+        }
+        UUID after = cursor == null ? null : BaseEntity.parseId(cursor)
+                .orElseThrow(() -> new BaseException(BaseExceptionStatus.INVALID_STAFF_LIST));
+        var roles = role == null ? List.of(Role.ADMIN, Role.EMPLOYEE) : List.of(role);
+        var rows = users.findActiveStaff(roles, after, Limit.of(limit + 1));
+        var items = rows.stream().limit(limit).map(Account::from).toList();
+        String nextCursor = rows.size() > limit ? items.get(limit - 1).id() : null;
+        return new AccountPage(items, nextCursor);
+    }
 
     public User create(String username, String rawPassword, String name, Role role) {
         if (role == null || role == Role.GUEST) {

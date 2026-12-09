@@ -12,9 +12,9 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 
 | OpenAPI의 `x-implementation` | 의미 | 해당 예 |
 | --- | --- | --- |
-| `current` | 현재 HTTP 계약을 유지한다. | 공개 카테고리·메뉴 조회, 계정·세션·CSRF, 회원 장바구니·이력, 회원·키오스크 견적·주문 생성·모의 결제·상태·취소·상세·영수증, 직원 계정 쓰기·주방 보드·주문 상세·상태 변경, 회원·키오스크·직원 주문 SSE |
-| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | 관리자 메뉴 등록·수정, 관리자 카테고리 등록 |
-| `proposed` | 새로 구현할 HTTP 계약이다. | 메뉴 SSE, 이미지 업로드, 운영 설정 |
+| `current` | 현재 HTTP 계약을 유지한다. | 공개 카탈로그 조회·변경 SSE, 관리자 카테고리 등록·변경·삭제, 관리자 메뉴 등록·조회·수정·삭제·판매 상태·진열 순서 변경, S3 이미지 업로드, 계정·세션·CSRF, 회원 장바구니·이력, 회원·키오스크 견적·모의 결제·영수증, 직원 주방 보드·주문 상세·상태 변경, 주문 SSE |
+| `change` | 현재 컨트롤러나 대응 기능이 있지만 경로·접근 규칙·응답 중 수정이 필요하다. | — |
+| `proposed` | 새로 구현할 HTTP 계약이다. | 운영 설정 |
 
 ### 공통 자료형
 
@@ -52,7 +52,7 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 | `POST /users/register` | `CustomerRegistration {id, password, name}` | 201 `Account`, 역할은 USER |
 | `POST /users/login`, `/manager/login`, `/admin/login` | `LoginRequest {id, password}` | 200 `Account`, 해당 역할의 세션 시작 |
 | `POST /logout` | 본문 없음 | 200 null |
-| `GET /admin/accounts` | 선택 쿼리 `role, cursor, limit` | `AccountPage`, 활성 직원·관리자만 |
+| `GET /admin/accounts` | 선택 쿼리 `role`(EMPLOYEE 또는 ADMIN), `cursor`, `limit`(1~100, 기본 20) | `AccountPage {items, nextCursor}`. 활성 직원·관리자를 UUID 오름차순으로 반환한다. 다음 페이지는 직전 응답의 `nextCursor`로 조회하며, 마지막 페이지의 값은 `null`이다. |
 | `POST /admin/accounts` | `StaffRegistration {id, password, name, role}` | 201 `Account`, role은 EMPLOYEE 또는 ADMIN |
 | `PATCH /admin/accounts/{accountId}` | `StaffUpdate {name?, password?}` | `Account` |
 | `DELETE /admin/accounts/{accountId}` | 본문 없음 | 200 null, 계정 비활성화 |
@@ -73,18 +73,24 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 | 범위 | 엔드포인트 · 결과 |
 | --- | --- |
 | 고객 조회 | `GET /category` → `Category[]`, `GET /menu?categoryId=…` → `MenuSummary[]`, `GET /menu/{menuId}` → `MenuDetail`, `GET /menu/popular?limit=5` → `MenuSummary[]`, `GET /menu/stream` → SSE |
-| 관리자 카테고리 | `POST /admin/category`, `PUT /admin/category/{categoryId}` → `Category`. 삭제는 `DELETE /admin/category/{categoryId}` → null |
+| 관리자 카테고리 | `POST /admin/category` → 201 `Category`, `PUT /admin/category/{categoryId}` → 200 `Category`, `DELETE /admin/category/{categoryId}` → 200 null. 세 요청 모두 관리자 세션과 CSRF 토큰이 필요하다. |
 | 관리자 상품 조회 | `GET /admin/menu?categoryId=…&status=…` → `MenuSummary[]`, `GET /admin/menu/{menuId}` → `MenuDetail`. 숨김 상품도 포함한다. |
 | 상품 등록·수정·삭제 | `POST /admin/menu` → 201 `MenuDetail`, `PUT /admin/menu/{menuId}` → `MenuDetail`, `DELETE /admin/menu/{menuId}` → null |
 | 품절·판매 재개·숨김 | `PATCH /admin/menu/{menuId}/status`에 `{status}` → `MenuDetail`. `ON_SALE`만 신규 장바구니 담기·결제가 가능하다. |
 | 진열 순서 | `PUT /admin/menu/display-order`에 `{categoryId,menuIds:[…]}` → 저장된 순서의 `MenuSummary[]` |
 | 이미지 등록 | `POST /admin/images`에 multipart 필드 `file` 1개 → 201 `{imageUrl}`. 같은 API를 상품·그룹·선택지에서 각자 사용한다. |
 
-카테고리 변경은 자기 자신 또는 자손을 부모로 지정할 수 없다. 하위 카테고리나 상품이 있으면 삭제는 409다. 메뉴 생성 시 그룹·선택지 ID는 모두 생략한다. 수정 시 포함한 기존 ID는 같은 메뉴와 해당 그룹의 항목이어야 한다. 전체 교체에서 제외된 항목은 향후 판매에서 제외하며 주문 스냅숏은 유지한다. 상품·그룹·선택지 저장은 한 트랜잭션이다.
+같은 상위 분류에서의 이름 중복과 자기 자신·자손으로의 이동은 409다. 활성 하위 카테고리나 상품이 있으면 삭제도 409다. 숨김·품절 상품도 이 검사에 포함한다. 카테고리 이름이나 상위 분류가 바뀌어도 UUID는 유지된다. 커밋 후 고객 앱과 키오스크는 `CATEGORY` 변경 이벤트를 받아 분류 경로를 갱신하며, 선택 중인 분류를 삭제하면 전체 메뉴를 연다.
+
+메뉴 생성 시 그룹·선택지 ID는 모두 생략한다. 수정 시 포함한 기존 ID는 같은 메뉴와 해당 그룹의 항목이어야 한다. 전체 교체에서 제외된 항목은 향후 판매에서 제외하며 주문 스냅숏은 유지한다. 상품·그룹·선택지 저장은 한 트랜잭션이다.
 
 카테고리 내 상품은 `displayOrder`, 동률이면 `id` 오름차순이다. 새 메뉴는 마지막에 추가한다. 정렬 요청에는 해당 카테고리의 숨김 포함 전체 활성 메뉴를 한 번씩 넣는다. 인기 메뉴는 1차 구현에서 관리자가 지정한 `isPopular`를 사용한다. 고객용 전체·인기 목록은 숨김을 제외하고 같은 표시 규칙을 적용한다.
 
-세 단계의 이미지 URL은 각자 null일 수 있다. FE는 이미지 업로드 응답의 URL을 해당 단계의 `imageUrl`로 저장하고, null이면 기본 표시를 사용한다. 파일 업로드 제안 기준은 JPEG·PNG·WebP 1개, 최대 5 MiB다. BE는 파일 형식·크기를 검증하고 브라우저가 읽을 수 있는 URL을 반환한다. [현재 Spring 메뉴 DTO](../src/main/java/com/example/cafemanagementsystem/domains/menu/payload/MenuPayload.java)
+등록과 삭제는 메뉴 ID로, 진열 순서 변경은 해당 카테고리 ID로 `changed` 이벤트를 발행한다. 삭제한 메뉴는 관리자·고객 목록에서 제외되고 상세 요청은 404를 반환한다. 결제된 주문과 영수증은 결제 시점에 저장한 상품명·선택지·수량·금액으로 조회한다.
+
+메뉴·옵션 그룹·선택지의 `imageUrl`은 각각 null을 허용한다. 관리자 세션과 CSRF 헤더로 JPEG·PNG·WebP 파일을 한 장 업로드하면 Spring이 실제 이미지와 픽셀 수를 검사하고 새 S3 객체의 CloudFront URL을 `data.imageUrl`로 반환한다. 한 장당 5 MiB, 가로×세로 16,000,000픽셀까지 허용한다. 잘못된 파일은 400, 크기·픽셀 초과는 413, 미지원 형식은 415, S3 저장 실패는 503이다.
+
+staffapp은 새 URL을 해당 단계에만 넣고 메뉴 등록·수정으로 저장한다. 커밋 후 `changed` 이벤트가 발생하면 고객 앱과 키오스크가 목록과 열린 상세를 다시 읽는다. 기존 그룹·선택지 ID를 유지하므로 이미지 교체 전 선택도 보존된다. [이미지 저장소·캐시 관리](./catalog-images.md)
 
 ## 4. 장바구니와 견적
 
@@ -135,10 +141,12 @@ Spring, 고객용 `userapp`, 현장 키오스크 `my-app`, 직원용 `staffapp`�
 | --- | --- |
 | 결제 수단 | 체크카드 `DEBIT_CARD`, 신용카드 `CREDIT_CARD`는 `method`만 전달한다. 간편결제 `MOBILE_PAY`는 `provider: KAKAO_PAY 또는 TOSS_PAY`를 함께 보낸다. |
 | 결제 결과 | 4주차 범위는 모의 결제다. 선택 필드 `mockResult`는 기본 `APPROVED`, 거절 재현은 `DECLINED`다. 승인 시 `PaymentView {id,selection,status,amount,paidAt,refundedAt}`를 반환하며 결제 금액은 `totalSellAmount`다. 거절은 HTTP 422이며 주문·영수증 생성, 알림 발송, 장바구니 비우기를 수행하지 않는다. |
-| 수령 알림 | `ORDER_NUMBER`는 호출번호 표시를 사용한다. `SMS`와 `KAKAO_ALIMTALK`는 `phoneNumber`에 국가번호를 포함한 전화번호를 함께 보낸다. 응답은 `notificationChannel`을 제공한다. 알림톡·SMS는 제조 완료(`READY`)가 확정되면 주문당 한 번 발송하도록 제안한다. |
+| 수령 알림 | 고객 웹과 키오스크 모두 `ORDER_NUMBER`, `SMS`, `KAKAO_ALIMTALK` 중 하나를 선택한다. 호출번호는 `channel`만, 문자·알림톡은 국가번호를 포함한 `phoneNumber`도 보낸다. 주문·영수증에는 `notificationChannel`을 반환한다. |
 | 중복 요청 | 같은 주문 주체·채널에서 같은 키와 본문으로 재전송하면 최초 결과를 돌려준다. 통신이 끊겨 재시도할 때도 같은 키를 쓴다. 같은 키의 다른 본문과 다른 키를 사용한 이미 결제된 견적은 409다. 결제 거절 후 새로 시도하려면 새 키를 쓴다. |
 
-BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 비우기를 함께 확정한다. 저장된 장바구니가 그 사이 변경되면 409로 종료하고 결제를 확정하지 않는다. SSE와 외부 발송은 저장이 확정된 뒤 처리한다.
+BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 비우기를 함께 확정한다. 저장된 장바구니가 그 사이 변경되면 409로 종료하고 결제를 확정하지 않는다.
+
+직원이 제조 중인 주문을 `READY`로 바꾸면 호출번호 주문은 커밋 후 전송되는 주문 변경 이벤트로 고객 화면에 호출번호를 표시한다. 문자·알림톡 주문은 선택한 가상 메시징 API의 수신함에 주문번호와 수신 대상을 기록한다. 수신함 접수와 제조 완료는 한 트랜잭션이며, 주문 ID가 수신함의 기본 키다. 같은 상태 변경을 다시 요청하거나 영수증을 다시 열어도 접수 기록은 한 건이다. 문자·알림톡 전송은 시뮬레이션이다.
 
 ### 두 가격을 영수증까지 보존하는 방법
 
@@ -181,7 +189,7 @@ BE는 승인된 결제와 주문·영수증, 해당하는 회원 장바구니 �
 | `/menu/stream` | `changed` | `CatalogChanged {scope,id,occurredAt}`. `scope`는 `MENU` 또는 `CATEGORY`. 해당 목록·상세·인기 메뉴를 다시 읽고, 카테고리 변경이면 카테고리 목록도 갱신한다. 순서 변경은 대상 카테고리 ID로 알린다. |
 | `/users/orders/stream`, 주문별 `/stream`, `/manager/orders/stream` | `order-changed` | `OrderChanged {orderId,orderNo,status,version,occurredAt}`. 회원 이력은 본인의 모든 주문, 회원·키오스크 주문과 영수증은 해당 주문, 직원 보드는 전체 주문의 변경을 구독한다. 변경은 트랜잭션 커밋 이후에 전달한다. |
 
-주문 이벤트는 단일 Spring 인스턴스에 연결된 구독자에게 전달한다. 미디어 타입은 `text/event-stream`이고, 이벤트 프레임의 `data`에는 DTO가 들어간다. 최초 진입과 재연결 시 조회 API로 최신 상태를 읽는다. 연결이 끊긴 동안에는 약 5초 간격으로 조회한다. 메뉴 변경 이벤트의 제안 예시는 다음과 같다.
+주문·카탈로그 변경 이벤트는 트랜잭션 커밋 후 같은 Spring 인스턴스의 구독자에게 전달한다. 미디어 타입은 `text/event-stream`이고, 이벤트 프레임의 `data`에는 DTO가 들어간다. 최초 진입과 재연결 시 조회 API로 최신 상태를 읽는다. 연결이 끊긴 동안에는 주기적으로 조회한다. 메뉴 변경 이벤트 예시는 다음과 같다.
 
 ```text
 event: changed
@@ -224,4 +232,4 @@ data: {"scope":"MENU","id":"00000000-0000-4000-8000-000000000010","occurredAt":"
 | 견적·결제 시 품절·잘못된 옵션·모의 결제 거절 | 422 · `SOLD_OUT`, `INVALID_OPTIONS`, `PAYMENT_DECLINED` | 문제가 된 선택을 수정하거나 결제수단을 다시 선택한다. |
 | 이미지가 너무 크거나 미지원 형식 | 413 / 415 | 파일을 다시 선택한다. |
 
-**팀에서 확정할 제안값**은 견적 5분, 한 줄 최대 99개, 인기 메뉴 수동 지정, 이미지 형식·용량, 접수 단계 취소·전액 환불, 수령 대기 시점 알림 발송, 백업 주기 변경 범위다. 이 값들과 신규 경로·업무 오류 코드는 위 버전의 구현 기준안이다. Spring의 현행 동작과 변경·신규 API는 OpenAPI 각 작업의 `x-implementation`에서 확인할 수 있다.
+**팀에서 확정할 제안값**은 견적 5분, 한 줄 최대 99개, 인기 메뉴 수동 지정, 접수 단계 취소·전액 환불, 백업 주기 변경 범위다. 이 값들과 신규 경로·업무 오류 코드는 위 버전의 구현 기준안이다. Spring의 현행 동작과 변경·신규 API는 OpenAPI 각 작업의 `x-implementation`에서 확인할 수 있다.

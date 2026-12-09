@@ -5,11 +5,13 @@
 | 구성 | 개발 주소 | 역할 |
 | --- | --- | --- |
 | 고객용 Next.js · `userapp` | http://localhost:3000 | 고객 주문 화면 |
-| 직원용 Next.js · `staffapp` | http://localhost:3001 | 직원 관리 화면 |
+| 직원용 Next.js · `staffapp` | http://localhost:3001 | 직원 주문 보드, 관리자 메뉴 편집 |
 | 키오스크 Next.js · `my-app` | http://127.0.0.1:3002 | 매장 회원·비회원 주문 및 영수증 |
 | Spring Boot · Java 17 | http://localhost:18080 | 세 앱의 API와 JPA 저장소 |
 
 고객·키오스크·직원 화면을 구현할 때는 [BE·FE 인터페이스 DTO 설계서](docs/api-dto-contract.md)와 [OpenAPI 명세](docs/api-contract.openapi.yaml)를 함께 사용합니다. 각 API의 현재 구현 여부도 명세에 표시했습니다.
+
+관리자 메뉴 사진은 로컬과 팀 공용 서버 모두 AWS S3에 저장하고 CloudFront로 제공합니다. Spring 실행 환경에 버킷, 공개 URL, DB 용도에 따른 저장 경로를 지정합니다. [카탈로그 이미지 저장소 연결하기](docs/catalog-images.md)
 
 ## 로컬 실행
 
@@ -79,6 +81,7 @@ type BaseResponse<T> =
 | `POST /app/users/register` | `id`, `password`, `name`으로 일반 고객 계정을 만듭니다. |
 | `POST /app/users/login`, `/app/manager/login`, `/app/admin/login` | 각각 고객·직원·관리자가 `id`, `password`로 로그인합니다. |
 | `POST /app/logout` | 로그인 세션을 종료합니다. |
+| `GET /app/admin/accounts` | 관리자가 활성 직원·관리자 목록을 조회합니다. `role`로 역할을 고르고, `limit`(기본 20, 최대 100)과 직전 응답의 `nextCursor`를 `cursor`로 보내 다음 페이지를 조회합니다. |
 | `POST /app/admin/accounts` | 관리자가 `id`, `password`, `name`, `role`을 보냅니다. 역할 값은 `EMPLOYEE` 또는 `ADMIN`입니다. |
 | `PATCH /app/admin/accounts/{id}` | 관리자가 변경할 `name`, `password`를 보냅니다. |
 | `DELETE /app/admin/accounts/{id}` | 관리자가 계정을 비활성화합니다. 기존 세션으로도 다음 요청부터 권한을 사용할 수 없습니다. |
@@ -107,11 +110,21 @@ type BaseResponse<T> =
 
 ## 키오스크 회원·비회원 주문
 
+고객 웹과 키오스크에서 주문할 때 호출번호·문자·카카오 알림톡을 선택합니다. 직원이 제조 완료를 처리하면 호출번호 주문은 열린 고객 화면에 표시되고, 문자와 알림톡은 가상 메시징 API가 선택한 방식으로 주문당 한 번 접수합니다. 기존 MySQL 스키마를 사용하는 환경은 새 Spring 버전을 시작하기 전에 [010 수령 알림 마이그레이션](db/migrations/010_add_simulated_pickup_message.sql)을 적용합니다.
+
 Spring과 `my-app`에 같은 서버 전용 `CAFE_KIOSK_KEY`를 설정합니다. Spring의 `rds` 프로필은 서버의 `.env`에서, 키오스크는 `my-app/.env.local`에서 이 값을 읽습니다. H2에서도 같은 파일을 사용하려면 로컬 실행 인자에 `--spring.config.import=optional:file:./.env[.properties]`를 추가합니다.
 
 기존 MySQL에는 006 다음에 [007_add_kiosk_checkout.sql](db/migrations/007_add_kiosk_checkout.sql)을 적용합니다. 비회원 주문은 단말의 현재 손님 세션에 귀속됩니다. 직원이 제조·수령을 처리하면 단말에 열려 있는 주문 화면과 영수증이 SSE로 갱신됩니다. **처음으로**를 누르면 해당 손님 세션이 종료됩니다.
 
 회원은 언어를 선택한 뒤 **회원 로그인**에서 기존 고객 계정으로 로그인합니다. 현장에서 결제한 주문은 직원 주문 보드와 같은 회원의 userapp **내 주문**에 표시됩니다. 단말 세션을 종료한 후에도 회원은 userapp에서 해당 영수증을 다시 열 수 있습니다.
+
+## 관리자 메뉴 관리
+
+staffapp 로그인 화면에서 **관리자**를 선택하면 메뉴 관리로 이동합니다. 메뉴를 열어 정가·판매가, 옵션 그룹·선택지, 판매 상태를 편집하고 **변경 저장**을 누릅니다. 저장한 변경은 열린 고객 웹과 키오스크의 카탈로그에 전달됩니다. 가격이 바뀐 기존 견적으로 결제하면 `409 PRICE_CHANGED`, 품절된 메뉴의 견적·결제 요청에는 `422 SOLD_OUT`을 반환합니다.
+
+**메뉴 등록**에서 옵션을 포함한 메뉴를 추가하면 해당 카테고리 맨 뒤에 표시됩니다. 카테고리별 목록에서 메뉴를 위아래로 옮긴 후 **진열 순서 저장**을 누르면 두 고객 앱에 반영됩니다. 상세에서 **메뉴 삭제 → 삭제 확정**을 누르면 판매 목록에서 사라지며, 기존 주문의 영수증은 결제 당시 내역을 보존합니다.
+
+기존 MySQL에는 서버를 올리기 전에 [008 옵션 표시 순서 마이그레이션](db/migrations/008_add_option_display_order.sql)을 적용합니다. 기존 그룹과 선택지는 첫 편집까지 원래 순서로 표시됩니다.
 
 ## 팀 RDS에 연결
 

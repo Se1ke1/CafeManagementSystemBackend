@@ -2,10 +2,15 @@ package com.example.cafemanagementsystem;
 
 import com.example.cafemanagementsystem.common.entity.Role;
 import com.example.cafemanagementsystem.common.security.AccountAuthenticationFilter;
+import com.example.cafemanagementsystem.domains.order.entity.KitchenStatus;
+import com.example.cafemanagementsystem.domains.order.payload.KitchenOrderState;
 import com.example.cafemanagementsystem.domains.order.repository.OrderRepository;
+import com.example.cafemanagementsystem.domains.order.service.KitchenOrderService;
 import com.example.cafemanagementsystem.domains.users.entity.User;
 import com.example.cafemanagementsystem.domains.users.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -17,17 +22,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.WebUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +68,8 @@ class KioskOrderHttpTests {
     @Autowired OrderRepository orders;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate db;
+    @Autowired KitchenOrderService kitchen;
+    @Autowired TransactionTemplate transactions;
     private final MockHttpSession guest = new MockHttpSession();
 
     @Test
@@ -113,6 +123,85 @@ class KioskOrderHttpTests {
         assertThat(completedBoard.path("items").valueStream()).noneMatch(t -> id.equals(t.path("id").asString()));
         guest.invalidate();
         staff.invalidate();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ORDER_NUMBER,", "SMS,+12025550123", "KAKAO_ALIMTALK,+12025550124"})
+    void chosenPickupChannelIsProcessedOnceAcrossRacingReadyRequestsAndHandoff(String channel, String phone) throws Exception {
+        var created = orderWithNotification(channel, phone);
+        String id = created.path("id").asString();
+        var stream = subscribe(kioskRead(guest, id, "/stream"));
+        var employee = signIn(Role.EMPLOYEE);
+        var manager = signIn(Role.ADMIN);
+        assertThat(pickupMessages(id)).isEmpty();
+        advance(employee, id, "PREPARING", 1);
+        assertThat(pickupMessages(id)).isEmpty();
+
+        var gate = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var replies = List.of(employee, manager).stream().map(staff -> pool.submit(() -> {
+                gate.await(10, TimeUnit.SECONDS);
+                return changeStatus(staff, id, "READY", 2).andReturn().getResponse().getStatus();
+            })).toList();
+            assertThat(List.of(replies.get(0).get(10, TimeUnit.SECONDS), replies.get(1).get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEvent(stream, created, "READY", 3);
+        var received = pickupMessages(id);
+        if (phone == null) {
+            assertThat(received).isEmpty();
+        } else {
+            assertThat(received).singleElement().satisfies(message -> {
+                assertThat(message.get("channel")).isEqualTo(channel);
+                assertThat(message.get("phone_number")).isEqualTo(phone);
+                assertThat((String) message.get("message")).contains(created.path("orderNo").asString());
+                assertThat(message.get("accepted_at")).isNotNull();
+            });
+        }
+        changeStatus(employee, id, "READY", 2).andExpect(status().isConflict());
+        changeStatus(employee, id, "READY", 3).andExpect(status().isConflict());
+        advance(employee, id, "COMPLETED", 3);
+        assertEvent(stream, created, "COMPLETED", 4);
+        assertThat(stream.getResponse().getContentAsString(StandardCharsets.UTF_8)).containsOnlyOnce("\"status\":\"READY\"");
+        assertThat(receipt(guest, id).at("/order/notificationChannel").asString()).isEqualTo(channel);
+        assertThat(pickupMessages(id)).isEqualTo(received);
+        guest.invalidate();
+    }
+
+    @Test
+    void rolledBackReadyAndCancelledOrdersDoNotReachTheSimulatedProvider() throws Exception {
+        String id = orderWithNotification("SMS", "+12025550126").path("id").asString();
+        var employee = signIn(Role.EMPLOYEE);
+        advance(employee, id, "PREPARING", 1);
+        transactions.executeWithoutResult(tx -> {
+            kitchen.advance(UUID.fromString(id), new KitchenOrderState.Advance(2L, KitchenStatus.READY));
+            tx.setRollbackOnly();
+        });
+        assertThat(receipt(guest, id).at("/order/status").asString()).isEqualTo("PREPARING");
+        assertThat(pickupMessages(id)).isEmpty();
+        advance(employee, id, "READY", 2);
+        assertThat(pickupMessages(id)).hasSize(1);
+
+        String cancelled = orderWithNotification("KAKAO_ALIMTALK", "+12025550127").path("id").asString();
+        cancel(guest, cancelled, 1).andExpect(status().isOk());
+        changeStatus(employee, cancelled, "READY", 2).andExpect(status().isConflict());
+        assertThat(pickupMessages(cancelled)).isEmpty();
+    }
+
+    private JsonNode orderWithNotification(String channel, String phone) throws Exception {
+        var body = new HashMap<String, Object>(payment(quote(guest), "APPROVED"));
+        body.put("notification", phone == null ? Map.of("channel", channel) : Map.of("channel", channel, "phoneNumber", phone));
+        return data(pay(guest, UUID.randomUUID(), body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.notificationChannel").value(channel))
+                .andExpect(jsonPath("$.data.phoneNumber").doesNotExist()));
+    }
+
+    private List<Map<String, Object>> pickupMessages(String orderId) {
+        return db.queryForList("select channel, phone_number, message, accepted_at from simulated_pickup_message where order_id = ?",
+                UUID.fromString(orderId));
     }
 
     @Test
@@ -375,9 +464,12 @@ class KioskOrderHttpTests {
     }
 
     private void advance(MockHttpSession staff, String id, String next, int version) throws Exception {
-        mvc.perform(patch(KITCHEN + "/" + id + "/status").session(staff).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("status", next, "expectedVersion", version))))
-                .andExpect(status().isOk());
+        changeStatus(staff, id, next, version).andExpect(status().isOk());
+    }
+
+    private ResultActions changeStatus(MockHttpSession staff, String id, String next, int version) throws Exception {
+        return mvc.perform(patch(KITCHEN + "/" + id + "/status").session(staff).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("status", next, "expectedVersion", version))));
     }
 
     private MvcResult subscribe(MockHttpServletRequestBuilder requestBuilder) throws Exception {

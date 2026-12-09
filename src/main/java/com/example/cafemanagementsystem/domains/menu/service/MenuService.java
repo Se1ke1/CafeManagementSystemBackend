@@ -15,6 +15,7 @@ import com.example.cafemanagementsystem.domains.menu.repository.MenuOptionReposi
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -54,14 +55,17 @@ public class MenuService {
                 .map(MenuPayload.MenuSummary::new).toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MenuPayload.MenuDetail getMenuDetail(String menuId) {
         UUID id = parseId(menuId);
         MenuItem menu = menuItemRepository.findVisibleMenu(id)
                 .orElseThrow(() -> new BaseException(BaseExceptionStatus.MENU_NOT_FOUND));
+        return detail(menu);
+    }
 
+    MenuPayload.MenuDetail detail(MenuItem menu) {
         Map<MenuOption, List<MenuPayload.OptionItem>> choicesByGroup = new LinkedHashMap<>();
-        for (MenuOptionItem item : menuOptionItemRepository.findVisibleChoices(id)) {
+        for (MenuOptionItem item : menuOptionItemRepository.findVisibleChoices(menu.getId())) {
             choicesByGroup.computeIfAbsent(item.getOption(), group -> new ArrayList<>())
                     .add(new MenuPayload.OptionItem(item));
         }

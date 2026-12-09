@@ -5,6 +5,8 @@ import com.example.cafemanagementsystem.domains.users.entity.User;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.util.List;
+
 public final class UserPayloads {
     private UserPayloads() {}
 
@@ -16,6 +18,8 @@ public final class UserPayloads {
     public record StaffRegistration(String id, String password, String name, Role role) {}
 
     public record StaffUpdate(String name, String password) {}
+
+    public record AccountPage(List<Account> items, String nextCursor) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Account(String id, String username, String name, Role role) {

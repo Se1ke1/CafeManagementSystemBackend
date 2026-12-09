@@ -23,6 +23,7 @@ import static com.example.cafemanagementsystem.domains.order.entity.KitchenStatu
 public class KitchenOrderService {
     private final OrderRepository orders;
     private final CheckoutStore checkout;
+    private final SimulatedPickupMessagingApi pickupMessaging;
     private final ApplicationEventPublisher events;
 
     public KitchenOrderState advance(UUID id, KitchenOrderState.Advance request) {
@@ -55,6 +56,10 @@ public class KitchenOrderService {
             throw new BaseException(current.getVersion() == version ? INVALID_STATUS_TRANSITION : VERSION_CONFLICT);
         }
         if (next == CANCELLED) checkout.refund(id, updatedAt);
+        if (next == READY) {
+            checkout.mobilePickupRecipient(id).ifPresent(recipient ->
+                    pickupMessaging.send(id, recipient, updatedAt.toInstant()));
+        }
         events.publishEvent(new OrderChanged.ForOwner(current.getOwnerId(), id, next, current.getVersion(), updatedAt.toInstant()));
         return new KitchenOrderState(id, current.getStatus(), current.getVersion(), current.getUpdatedAt().toInstant());
     }

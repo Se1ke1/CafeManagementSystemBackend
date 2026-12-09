@@ -1,4 +1,6 @@
+DROP TABLE IF EXISTS `simulated_pickup_message`;
 DROP TABLE IF EXISTS `checkout_attempt`;
+DROP TABLE IF EXISTS `catalog_image_lifecycle`;
 DROP TABLE IF EXISTS `member_cart_option`;
 DROP TABLE IF EXISTS `member_cart_line`;
 DROP TABLE IF EXISTS `member_cart`;
@@ -11,6 +13,13 @@ DROP TABLE IF EXISTS `menu_item`;
 DROP TABLE IF EXISTS `category`;
 DROP TABLE IF EXISTS `user`;
 DROP TABLE IF EXISTS `users`;
+CREATE TABLE IF NOT EXISTS catalog_image_lifecycle (
+    storage_id VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    unreferenced_since_ms BIGINT NULL,
+    retiring BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (storage_id)
+);
+
 CREATE TABLE IF NOT EXISTS `category` (
     `id` BINARY(16) NOT NULL COMMENT 'UUID PK',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일',
@@ -53,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `menu_option` (
     option_image_url VARCHAR(255) NULL COMMENT '옵션 이미지 URL',
     is_required BOOLEAN NOT NULL DEFAULT FALSE,
     is_multiple BOOLEAN NOT NULL DEFAULT FALSE,
+    display_order INT NOT NULL DEFAULT 0,
     PRIMARY KEY(`id`),
     CONSTRAINT fk_menu_option_menu_item FOREIGN KEY (`menu_item_id`) REFERENCES menu_item(`id`)
 ) COMMENT '메뉴 옵션 그룹';
@@ -66,6 +76,7 @@ CREATE TABLE IF NOT EXISTS `menu_option_item` (
 	item_name VARCHAR(255) NOT NULL COMMENT '선택지 이름',
     item_description VARCHAR(255) NULL COMMENT '선택지 설명',
     item_image_url VARCHAR(255) NULL COMMENT '선택지 이미지 URL',
+    display_order INT NOT NULL DEFAULT 0,
     base_price BIGINT NOT NULL DEFAULT 0 COMMENT '정가(변동치)',
     sell_price BIGINT NOT NULL DEFAULT 0 COMMENT '판매가(변동치)',
     PRIMARY KEY(`id`),
@@ -196,4 +207,14 @@ CREATE TABLE IF NOT EXISTS checkout_attempt (
     CONSTRAINT uk_checkout_receipt UNIQUE (receipt_id),
     CONSTRAINT fk_checkout_user FOREIGN KEY (user_id) REFERENCES `user` (id),
     CONSTRAINT fk_checkout_order FOREIGN KEY (order_id) REFERENCES `order` (id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS simulated_pickup_message (
+    order_id BINARY(16) NOT NULL,
+    channel VARCHAR(16) NOT NULL,
+    phone_number VARCHAR(16) NOT NULL,
+    message VARCHAR(160) NOT NULL,
+    accepted_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (order_id),
+    CONSTRAINT ck_pickup_message_channel CHECK (channel IN ('SMS', 'KAKAO_ALIMTALK'))
 ) ENGINE=InnoDB;

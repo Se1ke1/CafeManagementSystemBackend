@@ -248,7 +248,8 @@ paths:
         - 계정
       operationId: listStaffAccounts
       summary: 활성 직원·관리자 목록
-      x-implementation: proposed
+      description: 활성 직원과 관리자를 계정 UUID 오름차순으로 반환한다.
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -258,6 +259,7 @@ paths:
           required: false
           schema:
             type: string
+            format: uuid
           description: 직전 응답의 nextCursor. 첫 요청에서는 생략한다.
         - name: limit
           in: query
@@ -277,6 +279,12 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AccountPageSuccess'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '403':
+          $ref: '#/components/responses/Failure'
         default:
           $ref: '#/components/responses/Failure'
     post:
@@ -429,7 +437,7 @@ paths:
         - 카탈로그
       operationId: watchCatalog
       summary: 메뉴·카테고리 변경 알림
-      x-implementation: proposed
+      x-implementation: current
       x-access: 공개
       security: []
       responses:
@@ -473,7 +481,7 @@ paths:
         - 관리자 카탈로그
       operationId: createCategory
       summary: 카테고리 등록
-      x-implementation: change
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -502,7 +510,7 @@ paths:
         - 관리자 카탈로그
       operationId: replaceCategory
       summary: 이름 및 상위 카테고리 변경
-      x-implementation: change
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -536,7 +544,7 @@ paths:
         - 관리자 카탈로그
       operationId: deleteCategory
       summary: 빈 카테고리 삭제
-      x-implementation: change
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -563,7 +571,7 @@ paths:
         - 관리자 카탈로그
       operationId: listAdminMenus
       summary: 숨김을 포함한 관리 목록
-      x-implementation: proposed
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -590,7 +598,8 @@ paths:
         - 관리자 카탈로그
       operationId: createMenu
       summary: 상품·옵션·선택지 등록
-      x-implementation: change
+      description: 유예 기간이 끝나 정리가 확정된 이미지나 다른 DB용 이미지를 새로 연결하면 409를 반환한다.
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -609,6 +618,8 @@ paths:
           $ref: '#/components/responses/Failure'
         '404':
           $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
         default:
           $ref: '#/components/responses/Failure'
   /admin/menu/{menuId}:
@@ -617,7 +628,7 @@ paths:
         - 관리자 카탈로그
       operationId: getAdminMenu
       summary: 숨김을 포함한 관리 상세
-      x-implementation: proposed
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -640,7 +651,8 @@ paths:
         - 관리자 카탈로그
       operationId: replaceMenu
       summary: 상품·옵션·선택지 전체 수정
-      x-implementation: change
+      description: 정리 대상이 확정된 이미지의 재연결은 409 CATALOG_IMAGE_EXPIRED로 실패한다. 파일을 다시 올려 새 URL로 저장한다.
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -674,7 +686,7 @@ paths:
         - 관리자 카탈로그
       operationId: withdrawMenu
       summary: 메뉴 판매 종료 및 목록에서 제거
-      x-implementation: proposed
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -699,7 +711,7 @@ paths:
         - 관리자 카탈로그
       operationId: setMenuStatus
       summary: 판매·품절·숨김 전환
-      x-implementation: proposed
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -730,7 +742,7 @@ paths:
         - 관리자 카탈로그
       operationId: reorderMenus
       summary: 카테고리 내 메뉴 표시 순서 저장
-      x-implementation: proposed
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -757,7 +769,11 @@ paths:
         - 관리자 카탈로그
       operationId: uploadCatalogImage
       summary: 상품·옵션 공용 이미지 업로드
-      x-implementation: proposed
+      description: >-
+        관리자 세션으로 JPEG·PNG·WebP 파일 한 장을 올린다. Spring이 실제 형식과 해상도를 검사하고
+        S3에 새 키로 저장한 뒤 브라우저용 URL을 반환한다. 메뉴 등록·수정 시 해당 상품, 옵션 그룹 또는
+        선택지의 imageUrl에 이 값을 넣는다. 메뉴 저장 트랜잭션이 커밋되면 카탈로그 변경 이벤트를 발행한다.
+      x-implementation: current
       x-access: ADMIN
       security:
         - SessionCookie: []
@@ -774,9 +790,15 @@ paths:
           $ref: '#/components/responses/ImageUploadResultSuccess'
         '400':
           $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '403':
+          $ref: '#/components/responses/Failure'
         '413':
           $ref: '#/components/responses/Failure'
         '415':
+          $ref: '#/components/responses/Failure'
+        '503':
           $ref: '#/components/responses/Failure'
         default:
           $ref: '#/components/responses/Failure'
@@ -2119,7 +2141,7 @@ components:
       properties:
         file:
           type: string
-          description: JPEG, PNG, WebP 중 1개. 최대 5 MiB.
+          description: JPEG, PNG, WebP 파일 한 장. 5 MiB 이하, 가로×세로 16,000,000픽셀 이하.
           format: binary
       additionalProperties: false
     ImageUploadResult:
@@ -3492,7 +3514,7 @@ components:
                 type: 'null'
             additionalProperties: false
     ImageUploadResultSuccess:
-      description: 성공. data의 스키마를 참조한다.
+      description: S3에 파일이 저장됐다. data.imageUrl은 이 업로드에만 쓰이는 새 주소다.
       content:
         application/json:
           schema:

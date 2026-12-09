@@ -13,7 +13,7 @@ public interface MenuOptionItemRepository extends JpaRepository<MenuOptionItem, 
             select item from MenuOptionItem item
             join fetch item.option g
             where g.menuItem.id = :menuId and g.state = true and item.state = true
-            order by g.id, item.id
+            order by g.displayOrder, g.id, item.displayOrder, item.id
             """)
     List<MenuOptionItem> findVisibleChoices(@Param("menuId") UUID menuId);
 }

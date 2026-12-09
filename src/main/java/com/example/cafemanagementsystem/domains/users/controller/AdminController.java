@@ -3,7 +3,9 @@ package com.example.cafemanagementsystem.domains.users.controller;
 import com.example.cafemanagementsystem.common.entity.BaseException;
 import com.example.cafemanagementsystem.common.entity.BaseExceptionStatus;
 import com.example.cafemanagementsystem.common.entity.BaseResponse;
+import com.example.cafemanagementsystem.common.entity.Role;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.Account;
+import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.AccountPage;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.StaffRegistration;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.StaffUpdate;
 import com.example.cafemanagementsystem.domains.users.service.AccountService;
@@ -18,6 +20,13 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminController {
     private final AccountService accounts;
+
+    @GetMapping
+    public BaseResponse<AccountPage> list(@RequestParam(required = false) Role role,
+                                          @RequestParam(required = false) String cursor,
+                                          @RequestParam(defaultValue = "20") int limit) {
+        return BaseResponse.success(accounts.listStaff(role, cursor, limit));
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

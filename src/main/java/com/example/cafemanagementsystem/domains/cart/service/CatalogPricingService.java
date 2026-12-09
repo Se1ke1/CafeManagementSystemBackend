@@ -82,6 +82,12 @@ public class CatalogPricingService {
         return List.copyOf(result);
     }
 
+    /** Hold each menu's edit lock through the final price check and payment commit. */
+    public List<CartLine> priceForCheckout(List<CartItemInput> selections) {
+        if (!selections.isEmpty()) menus.lockForCheckout(selections.stream().map(CartItemInput::menuId).distinct().toList());
+        return price(selections, Map.of());
+    }
+
     private PricedLine priceOptions(CartItemInput selection, MenuItem menu, List<MenuOption> groups) {
         Set<UUID> remaining = new HashSet<>(selection.optionItemIds());
         List<OptionPriceSnapshot> selected = new ArrayList<>();

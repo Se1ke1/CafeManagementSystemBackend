@@ -43,4 +43,21 @@ public class MenuOption extends BaseEntity {
 
     @OneToMany(mappedBy = "option", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<MenuOptionItem> optionItems;
+
+    @ColumnDefault("0")
+    @Column(name = "display_order", nullable = false)
+    private int displayOrder;
+
+    public void revise(String name, String description, String imageUrl, boolean required, boolean multiple, int position) {
+        this.optionName = name;
+        this.optionDescription = description;
+        this.optionImageUrl = imageUrl;
+        this.required = required;
+        this.multiple = multiple;
+        this.displayOrder = position;
+    }
+
+    public void withdraw() {
+        markInactive();
+    }
 }

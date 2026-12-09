@@ -1,6 +1,7 @@
 package com.example.cafemanagementsystem;
 
 import com.example.cafemanagementsystem.common.entity.Role;
+import com.example.cafemanagementsystem.domains.order.service.OrderStreams;
 import com.example.cafemanagementsystem.domains.users.controller.AdminController;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.StaffRegistration;
 import com.example.cafemanagementsystem.domains.users.payload.UserPayloads.StaffUpdate;
@@ -38,6 +39,7 @@ class AccountHttpTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
     @Autowired AdminController adminController;
+    @Autowired OrderStreams orderStreams;
 
     @Test
     void anonymousVisitorHasGuestRoleWithoutCreatingAnAccount() throws Exception {
@@ -162,6 +164,10 @@ class AccountHttpTests {
             String loginPath = role.equals("EMPLOYEE") ? "/app/manager/login" : "/app/admin/login";
             MockHttpSession staff = login(loginPath, username, "updated", Role.valueOf(role));
             mvc.perform(get("/app/me").session(staff)).andExpect(jsonPath("$.data.role").value(role));
+            String board = "/app/manager/orders";
+            mvc.perform(get(board).session(staff)).andExpect(status().isOk());
+            var openStream = mvc.perform(get(board + "/stream").session(staff))
+                    .andExpect(request().asyncStarted()).andReturn();
             if (role.equals("EMPLOYEE")) {
                 submit(staff, delete("/app/admin/accounts/{id}", id)).andExpect(status().isForbidden());
             }
@@ -170,6 +176,10 @@ class AccountHttpTests {
                             {"success":true,"data":null,"error":null}
                             """));
             mvc.perform(get("/app/me").session(staff)).andExpect(jsonPath("$.data.role").value("GUEST"));
+            mvc.perform(get(board).session(staff)).andExpect(status().isUnauthorized());
+            mvc.perform(get(board + "/stream").session(staff)).andExpect(status().isUnauthorized());
+            orderStreams.heartbeat();
+            assertThat(openStream.getAsyncResult(1000)).as("revoked live subscription completed").isNull();
         }
     }
 

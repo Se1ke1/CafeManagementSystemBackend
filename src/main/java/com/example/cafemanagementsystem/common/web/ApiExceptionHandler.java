@@ -14,11 +14,19 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<BaseResponse<Void>> malformedMultipart(MultipartException ex) {
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON)
+                .body(BaseResponse.failure(HttpStatus.BAD_REQUEST, "파일 전송 형식을 확인해 주세요."));
+    }
+
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<BaseResponse<Void>> handleBaseException(BaseException ex) {
         BaseExceptionStatus status = ex.getStatus();
@@ -33,7 +41,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected @Nullable ResponseEntity<Object> handleExceptionInternal(
             Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        BaseResponse<?> failure = BaseResponse.failure(status);
+        BaseResponse<?> failure = ex instanceof MaxUploadSizeExceededException
+                ? BaseResponse.failure(BaseExceptionStatus.CATALOG_IMAGE_TOO_LARGE) : BaseResponse.failure(status);
         // Framework subclasses may include paths or rejected input in their reason.
         if (status.is4xxClientError() && ex.getClass() == ResponseStatusException.class) {
             String reason = ((ResponseStatusException) ex).getReason();

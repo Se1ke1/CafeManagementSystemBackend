@@ -31,6 +31,10 @@ public class Category extends BaseEntity {
     @JoinColumn(name = "upper_category", nullable = true, referencedColumnName = "id")
     @ManyToOne(fetch = FetchType.LAZY)
     private Category upperCategory;
+
+    public void withdraw() {
+        markInactive();
+    }
 }
 /*
 CREATE TABLE IF NOT EXISTS `category` (
